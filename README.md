@@ -309,3 +309,8 @@ This project is licensed under the [Apache License (Version 2.0)](https://github
   year = {2023}
 }
 ```
+
+
+## FAQ
+
+See the documentation for more information and examples.

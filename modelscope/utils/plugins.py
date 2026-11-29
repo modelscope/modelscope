@@ -975,8 +975,11 @@ class PluginsManager(object):
         if index_url is not None:
             install_args += ['-i', index_url]
 
-        if force_update is not False:
-            install_args += ['-f']
+        if force_update:
+            # ``-f`` is pip's ``--find-links`` short option and would consume
+            # the release index URL that ``pip_command`` appends; ``--upgrade``
+            # is what actually updates an already installed package.
+            install_args += ['--upgrade']
 
         status_code, options, args = PluginsManager.pip_command(
             'install',
@@ -1065,7 +1068,7 @@ class PluginsManager(object):
         Returns: status code, and uninstall args
 
         """
-        if is_yes is not None:
+        if is_yes:
             uninstall_args += ['-y']
 
         status_code, options, args = PluginsManager.pip_command(

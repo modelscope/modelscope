@@ -27,12 +27,13 @@ class PluginsCLIArgsTest(unittest.TestCase):
         manager = PluginsManager()
         with patch.object(
                 PluginsManager, 'pip_command',
-                staticmethod(fake_pip_command)), patch.object(
-                    PluginsManager, 'parse_args_info',
-                    lambda self, args, options: []), patch.object(
-                        PluginsManager, 'update_plugins_file',
-                        lambda self, installed: None):
-            manager.install_plugins(['adaseq'], force_update=force_update)
+                staticmethod(fake_pip_command)):
+            with patch.object(PluginsManager, 'parse_args_info',
+                              lambda self, args, options: []):
+                with patch.object(PluginsManager, 'update_plugins_file',
+                                  lambda self, installed: None):
+                    manager.install_plugins(
+                        ['adaseq'], force_update=force_update)
         return captured
 
     def uninstall_with(self, is_yes):
@@ -46,10 +47,10 @@ class PluginsCLIArgsTest(unittest.TestCase):
         manager = PluginsManager()
         with patch.object(
                 PluginsManager, 'pip_command',
-                staticmethod(fake_pip_command)), patch.object(
-                    PluginsManager, 'remove_plugins_from_file',
-                    lambda self, args: None):
-            manager.uninstall_plugins(['adaseq'], is_yes=is_yes)
+                staticmethod(fake_pip_command)):
+            with patch.object(PluginsManager, 'remove_plugins_from_file',
+                              lambda self, args: None):
+                manager.uninstall_plugins(['adaseq'], is_yes=is_yes)
         return captured
 
     def test_force_update_is_a_switch(self):

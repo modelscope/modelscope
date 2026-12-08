@@ -30,31 +30,36 @@ def patch_upload_folder_for_scheduler(scheduler_instance):
 
     def patched_prepare_upload_folder(
         api_self,
-        folder_path_or_files: Union[str, Path, List[str], List[Path]],
+        folder_path: Union[str, Path, List[str], List[Path]],
         path_in_repo: str,
+        repo_type: str = 'model',
         allow_patterns: Optional[Union[List[str], str]] = None,
         ignore_patterns: Optional[Union[List[str], str]] = None,
-    ) -> List[Union[tuple, list]]:
+        sizes_out: Optional[Dict[str, int]] = None,
+        warn_limits: bool = True,
+    ) -> List[tuple]:
         """
         Patched version that supports incremental updates for CommitScheduler.
         """
         with scheduler_instance.lock:
-            if isinstance(folder_path_or_files, list):
+            if isinstance(folder_path, list):
                 raise ValueError(
                     'Uploading multiple files or folders is not supported for scheduled commit.'
                 )
-            elif os.path.isfile(folder_path_or_files):
+            elif os.path.isfile(folder_path):
                 raise ValueError(
                     'Uploading file is not supported for scheduled commit.')
             else:
-                folder_path = Path(folder_path_or_files).expanduser().resolve()
+                resolved_folder = Path(folder_path).expanduser().resolve()
 
             logger.debug('Listing files to upload for scheduled commit.')
             relpath_to_abspath = {
-                path.relative_to(folder_path).as_posix(): path
-                for path in sorted(folder_path.glob('**/*')) if path.is_file()
+                path.relative_to(resolved_folder).as_posix(): path
+                for path in sorted(resolved_folder.glob('**/*'))
+                if path.is_file()
             }
-            prefix = f"{path_in_repo.strip('/')}/" if path_in_repo else ''
+            norm_prefix = path_in_repo.strip('/') if path_in_repo else ''
+            prefix = f'{norm_prefix}/' if norm_prefix else ''
 
             prepared_repo_objects = []
             files_to_track = {}
@@ -69,10 +74,12 @@ def patch_upload_folder_for_scheduler(scheduler_instance):
                         local_path
                 ) is None or scheduler_instance.last_uploaded[
                         local_path] != stat.st_mtime:
-                    partial_file = PartialFileIO(local_path, stat.st_size)
+                    local_path_str = str(local_path)
                     prepared_repo_objects.append(
-                        (prefix + relpath, partial_file))
+                        (prefix + relpath, local_path_str))
                     files_to_track[local_path] = stat.st_mtime
+                    if sizes_out is not None:
+                        sizes_out[local_path_str] = stat.st_size
 
             scheduler_instance._pending_tracker_updates = files_to_track
 

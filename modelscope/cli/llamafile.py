@@ -56,9 +56,7 @@ class LlamafileCMD(CLICommand):
             '--file',
             type=str,
             required=False,
-            help=
-            'The name of a specified llamafile in the model repo. This takes precedence over "accuracy".'
-        )
+            help='Exact llamafile path in the model repo. Fail if not found.')
 
         parser.add_argument(
             '--local_dir',
@@ -109,6 +107,9 @@ class LlamafileCMD(CLICommand):
                 break
         if found:
             print(f'llamafile matching criteria found: [{selected_file}].')
+        elif self.args.file:
+            raise ValueError(
+                f'Cannot locate {self.args.file} in repo {self.model_id}.')
         else:
             print(
                 f'No matched llamafile found in repo, choosing the first llamafile in repo: [{selected_file}]'

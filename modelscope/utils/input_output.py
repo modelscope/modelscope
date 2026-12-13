@@ -258,14 +258,12 @@ def process_arg_type_annotation(arg, default_value):
 
 
 def convert_to_value(item):
-    if isinstance(item, ast.Str):
-        return item.s
-    elif hasattr(ast, 'Bytes') and isinstance(item, ast.Bytes):
-        return item.s
+    # The parser produces ast.Constant for every literal; ast.Str, ast.Num,
+    # ast.Bytes and ast.NameConstant were removed in Python 3.14.
+    if isinstance(item, ast.Constant):
+        return item.value
     elif isinstance(item, ast.Tuple):
         return tuple(convert_to_value(i) for i in item.elts)
-    elif isinstance(item, ast.Num):
-        return item.n
     elif isinstance(item, ast.Name):
         result = VariableKey(item=item)
         constants_lookup = {
@@ -277,9 +275,6 @@ def convert_to_value(item):
             result.name,
             result,
         )
-    elif isinstance(item, ast.NameConstant):
-        # None, True, False are nameconstants in python3, but names in 2
-        return item.value
     else:
         return UnhandledKeyType()
 
@@ -299,7 +294,6 @@ def process_args(args):
 
     # process defaults arg.
     for arg, dft in zip(args.args[n_args - n_args_default:], args.defaults):
-        # compatible with python3.7 ast.Num no value.
         value = convert_to_value(dft)
         arg_name, arg_type = process_arg_type_annotation(arg, value)
         arguments.append((arg_name, arg_type, True, value))

@@ -1,9 +1,11 @@
+import ast
 import base64
 import unittest
 
 from modelscope.utils.constant import Tasks
 from modelscope.utils.input_output import (
-    PipelineInfomation, service_base64_input_to_pipeline_input)
+    PipelineInfomation, convert_to_value,
+    service_base64_input_to_pipeline_input)
 from modelscope.utils.test_utils import test_level
 
 
@@ -13,6 +15,21 @@ def encode_image_to_base64(image):
 
 
 class PipelineInputOutputTest(unittest.TestCase):
+
+    def test_convert_to_value_reads_literal_defaults(self):
+
+        def default(source):
+            return ast.parse(source, mode='eval').body
+
+        self.assertEqual(convert_to_value(default("'text'")), 'text')
+        self.assertEqual(convert_to_value(default("b'raw'")), b'raw')
+        self.assertEqual(convert_to_value(default('1024')), 1024)
+        self.assertEqual(convert_to_value(default('0.8')), 0.8)
+        self.assertEqual(convert_to_value(default('1j')), 1j)
+        self.assertIsNone(convert_to_value(default('None')))
+        self.assertIs(convert_to_value(default('True')), True)
+        self.assertEqual(
+            convert_to_value(default("(1, 'a', None)")), (1, 'a', None))
 
     def test_template_pipeline_dict_input(self):
         pipeline_info = PipelineInfomation(

@@ -1,11 +1,9 @@
 # Copyright (c) Alibaba, Inc. and its affiliates.
 
 import math
-from typing import Dict, Union
+from typing import Dict
 
-import numpy as np
 import torch
-import torch.nn.functional as F
 
 from modelscope.metainfo import Metrics
 from modelscope.outputs import OutputKeys
@@ -16,50 +14,39 @@ from .builder import METRICS, MetricKeys
 
 @METRICS.register_module(group_key=default_group, module_name=Metrics.PPL)
 class PplMetric(Metric):
-    """The metric computation class for any classes.
-
-    This metric class calculates perplexity for the whole input batches.
-    """
+    """Compute perplexity over all non-ignored tokens across batches."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self._loss_fn = torch.nn.CrossEntropyLoss()
         self.avg_loss: float = 0.
-        self.batch_num: int = 0
+        self.token_count: int = 0
 
     def add(self, outputs: Dict, inputs: Dict):
-        logits = outputs[OutputKeys.LOGITS]
-        labels = inputs[OutputKeys.LABELS]
+        labels = inputs[OutputKeys.LABELS].view(-1)
+        logits = outputs[OutputKeys.LOGITS].view(labels.shape[0], -1)
+        loss = self._loss_fn(logits, labels)
+        count = labels.ne(self._loss_fn.ignore_index).sum()
+        self._update(loss.item(), count.item())
 
-        in_loss = self._get_loss(logits, labels)
-        in_batch_num = self._get_batch_num(inputs[OutputKeys.LABELS])
-
-        self.avg_loss = self._average_loss(in_loss, in_batch_num)
-        self.batch_num += in_batch_num
-
-    @staticmethod
-    def _get_loss(logits: torch.Tensor, labels: torch.Tensor) -> float:
-        labels = labels.view(-1)
-        logits = logits.view(labels.shape[0], -1)
-        return F.cross_entropy(logits, labels).item()
-
-    @staticmethod
-    def _get_batch_num(matrix: Union[np.ndarray, torch.Tensor]) -> int:
-        return matrix.shape[0]
-
-    def _average_loss(self, in_loss: float, in_batch_num):
-        return (self.avg_loss * self.batch_num + in_loss * in_batch_num) \
-            / (self.batch_num + in_batch_num)
+    def _update(self, loss: float, count: int):
+        # Cross entropy returns NaN when every label is ignored.
+        if count == 0:
+            return
+        total_loss = self.avg_loss * self.token_count + loss * count
+        self.token_count += count
+        self.avg_loss = total_loss / self.token_count
 
     def evaluate(self) -> Dict[str, float]:
-        return {MetricKeys.PPL: math.exp(self.avg_loss)}
+        ppl = math.exp(self.avg_loss) if self.token_count else math.nan
+        return {MetricKeys.PPL: ppl}
 
     def merge(self, other: 'PplMetric'):
-        self.avg_loss = self._average_loss(other.avg_loss, other.batch_num)
-        self.batch_num += other.batch_num
+        self._update(other.avg_loss, other.token_count)
 
     def __getstate__(self):
-        return self.avg_loss, self.batch_num
+        return self.avg_loss, self.token_count
 
     def __setstate__(self, state):
         self.__init__()
-        self.avg_loss, self.batch_num = state
+        self.avg_loss, self.token_count = state

@@ -58,18 +58,16 @@ class TokenClassificationMetric(Metric):
             label2id = self.trainer.label2id
 
         self.id2label = {id: label for label, id in label2id.items()}
-        self.preds = np.concatenate(self.preds, axis=0)
-        self.labels = np.concatenate(self.labels, axis=0)
-        predictions = np.argmax(self.preds, axis=-1)
-
-        true_predictions = [[
-            self.id2label[p] for (p, lb) in zip(prediction, label)
-            if lb != -100
-        ] for prediction, label in zip(predictions, self.labels)]
-        true_labels = [[
-            self.id2label[lb] for (p, lb) in zip(prediction, label)
-            if lb != -100
-        ] for prediction, label in zip(predictions, self.labels)]
+        # Each batch can be padded to a different sequence length.
+        true_predictions = []
+        true_labels = []
+        for logits, labels in zip(self.preds, self.labels):
+            predictions = np.argmax(logits, axis=-1)
+            for prediction, label in zip(predictions, np.asarray(labels)):
+                valid = label != -100
+                true_predictions.append(
+                    [self.id2label[p] for p in prediction[valid]])
+                true_labels.append([self.id2label[lb] for lb in label[valid]])
 
         results = self._compute(
             predictions=true_predictions, references=true_labels)

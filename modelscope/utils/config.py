@@ -17,6 +17,7 @@ from typing import Dict, Union
 import addict
 import json
 
+from modelscope.utils.architecture import resolve_trust_remote_code
 from modelscope.utils.constant import ConfigFields, ModelFile
 from modelscope.utils.logger import get_logger
 
@@ -35,8 +36,8 @@ def check_trust_remote_code_for_config(filename,
 
     Loading a Python configuration runs its top-level code. Local directory
     names and cache layouts are attacker-controlled, so ``model_dir`` no longer
-    establishes trust. Callers must pass ``trust_remote_code=True`` after Hub
-    metadata verification or through an explicit opt-in. JSON and YAML remain
+    establishes trust. Callers must explicitly pass ``trust_remote_code=True``;
+    publisher identity cannot replace authorization. JSON and YAML remain
     passive data formats.
 
     Args:
@@ -48,7 +49,7 @@ def check_trust_remote_code_for_config(filename,
     """
     if not str(filename).endswith('.py'):
         return
-    if trust_remote_code:
+    if resolve_trust_remote_code(trust_remote_code):
         return
     raise RuntimeError(
         f'Refusing to load Python config "{filename}": doing so would execute '

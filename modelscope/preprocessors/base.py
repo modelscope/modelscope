@@ -4,6 +4,7 @@ from abc import ABC, abstractmethod
 from typing import Any, Callable, Dict, Optional, Sequence, Union
 
 from modelscope.metainfo import Models, Preprocessors, TaskModels
+from modelscope.utils.architecture import resolve_trust_remote_code
 from modelscope.utils.config import Config, ConfigDict
 from modelscope.utils.constant import (DEFAULT_MODEL_REVISION, Invoke,
                                        ModeKeys, Tasks)
@@ -255,6 +256,7 @@ class Preprocessor(ABC):
             >>> Preprocessor.from_pretrained('damo/nlp_debertav2_fill-mask_chinese-base')
 
         """
+        trust_remote_code = resolve_trust_remote_code(trust_remote_code)
         if not os.path.exists(model_name_or_path):
             model_dir = snapshot_download(
                 model_name_or_path,
@@ -305,6 +307,8 @@ class Preprocessor(ABC):
         # for cv models.
         sub_cfg.update({'model_dir': model_dir})
         sub_cfg.update(kwargs)
+        # Repository preprocessor configuration cannot override the caller's authorization.
+        sub_cfg['trust_remote_code'] = trust_remote_code
         if 'type' in sub_cfg:
             if isinstance(sub_cfg, Sequence):
                 # TODO: for Sequence, need adapt to `mode` and `mode_dir` args,

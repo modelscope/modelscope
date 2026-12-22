@@ -21,6 +21,7 @@ import json
 
 from modelscope import snapshot_download
 from modelscope.fileio.file import LocalStorage
+from modelscope.utils.architecture import resolve_trust_remote_code
 from modelscope.utils.ast_utils import FilesAstScanning
 from modelscope.utils.constant import DEFAULT_MODEL_REVISION
 from modelscope.utils.file_utils import get_modelscope_cache_dir
@@ -455,10 +456,12 @@ def install_requirements_by_names(plugins: List[str]):
             uninstalled_plugins.append(plugin)
     status, _ = plugins_manager.install_plugins(uninstalled_plugins)
     if status != 0:
+        package_names = ','.join(uninstalled_plugins)
+        install_command = 'modelscope plugin install ' + ' '.join(
+            uninstalled_plugins)
         raise EnvironmentError(
-            f'The required packages {",".join(uninstalled_plugins)} are not installed.',
-            f'Please run the command `modelscope plugin install {" ".join(uninstalled_plugins)}` to install them.'
-        )
+            f'The required packages {package_names} are not installed.',
+            f'Please run the command `{install_command}` to install them.')
 
 
 def install_requirements_by_files(requirements: List[str]):
@@ -487,7 +490,7 @@ def register_plugins_repo(plugins: List[str]) -> None:
 
 def register_modelhub_repo(model_dir, allow_remote=False) -> None:
     """ Try to install and import remote model from modelhub"""
-    if allow_remote:
+    if resolve_trust_remote_code(allow_remote):
         logger.warning(
             f'Use allow_remote=True. Will invoke codes from {model_dir}. Please make sure '
             'that you can trust the external codes.')
@@ -984,7 +987,7 @@ class PluginsManager(object):
         )
 
         if status_code == 0:
-            logger.info(f'The plugins {",".join(args)} is installed')
+            logger.info('The plugins %s is installed', ', '.join(args))
 
             # TODO Add Ast index for ast update record
 
@@ -1074,7 +1077,7 @@ class PluginsManager(object):
         )
 
         if status_code == 0:
-            logger.info(f'The plugins {",".join(args)} is uninstalled')
+            logger.info('The plugins %s is uninstalled', ', '.join(args))
 
             # TODO Add Ast index for ast update record
 

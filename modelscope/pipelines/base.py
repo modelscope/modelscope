@@ -17,6 +17,7 @@ from modelscope.msdatasets import MsDataset
 from modelscope.outputs import TASK_OUTPUTS, ModelOutputBase
 from modelscope.pipeline_inputs import TASK_INPUTS, check_input_type
 from modelscope.preprocessors import Preprocessor
+from modelscope.utils.architecture import resolve_trust_remote_code
 from modelscope.utils.config import Config
 from modelscope.utils.constant import Frameworks, Invoke, ModelFile
 from modelscope.utils.device import (create_device, device_placement,
@@ -45,8 +46,8 @@ class Pipeline(ABC):
     """
 
     def initiate_single_model(self, model, **kwargs):
-        if self.trust_remote_code:
-            kwargs['trust_remote_code'] = True
+        # Forward False explicitly so lower layers cannot fall back to another default policy.
+        kwargs['trust_remote_code'] = self.trust_remote_code
         if isinstance(model, str):
             logger.info(f'initiate model from {model}')
         if isinstance(model, str) and is_official_hub_path(model):
@@ -97,7 +98,8 @@ class Pipeline(ABC):
         self.device_map = device_map
         verify_device(device)
         self.device_name = device
-        self.trust_remote_code = kwargs.get('trust_remote_code', False)
+        self.trust_remote_code = resolve_trust_remote_code(
+            kwargs.get('trust_remote_code', False))
 
         if not isinstance(model, List):
             self.model = self.initiate_single_model(model, **kwargs)
@@ -109,7 +111,8 @@ class Pipeline(ABC):
         self.has_multiple_models = len(self.models) > 1
 
         if config_file is not None:
-            self.cfg = Config.from_file(config_file)
+            self.cfg = Config.from_file(
+                config_file, trust_remote_code=self.trust_remote_code)
             model_dir = os.path.dirname(config_file)
         elif not self.has_multiple_models:
             if isinstance(self.model, str):
@@ -119,7 +122,8 @@ class Pipeline(ABC):
             self.cfg = read_config(model_dir)
 
         if preprocessor is None and not self.has_multiple_models:
-            self.preprocessor = Preprocessor.from_pretrained(model_dir)
+            self.preprocessor = Preprocessor.from_pretrained(
+                model_dir, trust_remote_code=self.trust_remote_code)
         else:
             self.preprocessor = preprocessor
 
@@ -143,7 +147,7 @@ class Pipeline(ABC):
 
         Args:
             info_str(str): The info showed to user if trust_remote_code is `False`.
-            model_dir(`Optional[str]`): The local model directory. If is a trusted model, check remote code will pass.
+            model_dir(`Optional[str]`): Retained for compatibility; local paths cannot authorize code execution.
         """
         info_str = info_str or (
             'This pipeline requires `trust_remote_code` to be `True` because it needs to '

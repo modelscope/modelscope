@@ -6,15 +6,14 @@ from typing import Any, Dict, List, Optional, Union
 from modelscope.hub.snapshot_download import snapshot_download
 from modelscope.metainfo import DEFAULT_MODEL_FOR_PIPELINE, Pipelines
 from modelscope.models.base import Model
-from modelscope.utils.automodel_utils import is_model_from_trusted_source
+from modelscope.utils.architecture import resolve_trust_remote_code
 from modelscope.utils.config import ConfigDict, check_config
 from modelscope.utils.constant import (DEFAULT_MODEL_REVISION, Invoke, Tasks,
                                        ThirdParty)
 from modelscope.utils.hub import read_config
 from modelscope.utils.import_utils import is_transformers_available
 from modelscope.utils.logger import get_logger
-from modelscope.utils.plugins import (filter_plugin_in_whitelist,
-                                      register_modelhub_repo,
+from modelscope.utils.plugins import (register_modelhub_repo,
                                       register_plugins_repo)
 from modelscope.utils.registry import Registry, build_from_cfg
 from modelscope.utils.task_utils import is_embedding_task
@@ -122,14 +121,11 @@ def pipeline(task: str = None,
         >>> # Using pipeline with a list of model names
         >>> p = pipeline('audio-kws', model=['damo/audio-tts', 'damo/auto-tts2'])
     """
+    trust_remote_code = resolve_trust_remote_code(trust_remote_code)
     if task is None and pipeline_name is None:
         raise ValueError('task or pipeline_name is required')
 
-    model_id = model[0] if isinstance(model,
-                                      list) and len(model) > 0 else model
-    _model_trusted = (False if trust_remote_code else
-                      is_model_from_trusted_source(model_id, model_revision))
-    trust_remote_code = bool(trust_remote_code or _model_trusted)
+    # Automatic model selection and publisher identity cannot authorize repository code execution.
     pipeline_props = None
     if pipeline_name is None:
         # get default pipeline for this task
@@ -179,8 +175,7 @@ def pipeline(task: str = None,
                         allow_remote = (
                             cfg.get('allow_remote', False)
                             and not builtin_config_pipeline)
-                        if (filter_plugin_in_whitelist(plugins)
-                                or allow_remote) and not trust_remote_code:
+                        if (plugins or allow_remote) and not trust_remote_code:
                             raise RuntimeError(
                                 'Detected plugins or allow_remote field in the model '
                                 'configuration file, but trust_remote_code=True was not '
@@ -219,11 +214,6 @@ def pipeline(task: str = None,
                 pipeline_props = first_model.pipeline
         else:
             pipeline_name, default_model_repo = get_default_pipeline_info(task)
-            model_id = default_model_repo
-            _model_trusted = (False if trust_remote_code else
-                              is_model_from_trusted_source(
-                                  model_id, model_revision))
-            trust_remote_code = bool(trust_remote_code or _model_trusted)
             model = normalize_model_input(default_model_repo, model_revision)
             pipeline_props = {'type': pipeline_name}
     else:
@@ -232,7 +222,8 @@ def pipeline(task: str = None,
     if not pipeline_props and is_embedding_task(task):
         try:
             from modelscope.utils.hf_util import sentence_transformers_pipeline
-            return sentence_transformers_pipeline(model=model, **kwargs)
+            return sentence_transformers_pipeline(
+                model=model, trust_remote_code=trust_remote_code, **kwargs)
         except Exception:
             logger.exception(
                 'We could not find a suitable pipeline from modelscope, so we tried to load it using the '
@@ -247,6 +238,7 @@ def pipeline(task: str = None,
                 model=model,
                 framework=framework,
                 device=device,
+                trust_remote_code=trust_remote_code,
                 **kwargs)
         except Exception as e:
             logger.error(
@@ -263,8 +255,7 @@ def pipeline(task: str = None,
     clear_llm_info(kwargs, pipeline_name)
     if kwargs:
         cfg.update(kwargs)
-    # Repository configuration cannot enable remote code execution; this value
-    # comes only from caller opt-in or a Hub-verified trusted publisher.
+    # Repository configuration cannot enable remote code execution; only the caller can authorize it.
     cfg['trust_remote_code'] = trust_remote_code
 
     if preprocessor is not None:

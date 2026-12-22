@@ -84,7 +84,7 @@ class TextRankingTrainer(NlpEpochBasedTrainer):
             sorted_res = sorted(res, key=lambda x: x[0], reverse=True)
             ar = 0
             for index, ele in enumerate(sorted_res[:k]):
-                if str(ele[1]) == '1':
+                if ele[1] in (1, '1'):
                     ar = 1.0 / (index + 1)
                     break
             mrr += ar
@@ -161,8 +161,7 @@ class TextRankingTrainer(NlpEpochBasedTrainer):
             total_samples += self.eval_dataloader.batch_size
 
             label_list.extend(label_ids)
-            # Rank by raw logits, as in TextRankingMetric. Sigmoid can
-            # collapse distinct high scores into a tie.
+            # Sigmoid can collapse distinct high scores into a tie.
             logits_list.extend(outputs['logits'].detach().reshape(-1).tolist())
             qid_list.extend(qids)
 

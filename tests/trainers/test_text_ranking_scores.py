@@ -16,6 +16,11 @@ class ScoreModel(torch.nn.Module):
 
 class TestTextRankingScores(unittest.TestCase):
 
+    def test_numeric_relevance(self):
+        trainer = object.__new__(TextRankingTrainer)
+        rows = {7: [(0.9, 1.0), (0.1, 0.0)], 9: [(0.9, 0), (0.1, 1)]}
+        self.assertEqual(trainer.compute_mrr(rows, k=2), 0.75)
+
     def test_trainer_evaluates_large_logits(self):
         trainer = object.__new__(TextRankingTrainer)
         trainer.model = ScoreModel()

@@ -9,7 +9,8 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from modelscope.hub.api import HubApi
-from modelscope.hub.commit_scheduler import CommitScheduler, PartialFileIO
+from modelscope.hub.commit_scheduler import (CommitScheduler, PartialFileIO,
+                                             patch_upload_folder_for_scheduler)
 from modelscope.hub.constants import Visibility
 from modelscope.hub.errors import NotExistError
 from modelscope.hub.file_download import dataset_file_download
@@ -392,6 +393,66 @@ class TestCommitScheduler(unittest.TestCase):
         # Check .git file was not uploaded (should be ignored)
         with self.assertRaises(NotExistError):
             _download(filename='.git', revision='master')
+
+    def test_patched_prepare_upload_folder_matches_uploader_signature(
+            self) -> None:
+        """Test that CommitScheduler's patched _prepare_upload_folder matches
+        UploadManager._prepare_upload_folder signature and returns str paths."""
+        file_path = self.watched_folder / 'hello.txt'
+        file_path.write_text('hello world')
+
+        with patch.object(HubApi, 'create_repo'), \
+             patch.object(CommitScheduler, '_run_scheduler'):
+            self.scheduler = CommitScheduler(
+                repo_id=self.repo_id,
+                folder_path=self.watched_folder,
+                interval=60,
+                hub_api=self.api,
+                repo_type='dataset',
+                token=TEST_ACCESS_TOKEN1)
+
+        sizes = {}
+        with patch_upload_folder_for_scheduler(self.scheduler):
+            prepared = self.api._prepare_upload_folder(
+                folder_path=self.watched_folder,
+                path_in_repo='',
+                repo_type='dataset',
+                allow_patterns=None,
+                ignore_patterns=self.scheduler.ignore_patterns,
+                sizes_out=sizes,
+            )
+
+        self.assertEqual(len(prepared), 1)
+        rel_path, local_path = prepared[0]
+        self.assertEqual(rel_path, 'hello.txt')
+        self.assertIsInstance(local_path, str)
+        self.assertEqual(Path(local_path), file_path.resolve())
+        self.assertEqual(sizes[local_path], file_path.stat().st_size)
+
+    def test_commit_scheduled_changes_reaches_uploader_without_type_error(
+            self) -> None:
+        """Test that commit_scheduled_changes passes through UploadManager.upload_folder
+        without TypeError on _prepare_upload_folder."""
+        file_path = self.watched_folder / 'data.txt'
+        file_path.write_text('sample content')
+
+        with patch.object(HubApi, 'create_repo'), \
+             patch.object(CommitScheduler, '_run_scheduler'):
+            self.scheduler = CommitScheduler(
+                repo_id=self.repo_id,
+                folder_path=self.watched_folder,
+                interval=60,
+                hub_api=self.api,
+                repo_type='dataset',
+                token=TEST_ACCESS_TOKEN1)
+
+        sentinel = RuntimeError('reached_network_stage')
+        self.api._api.uploader._create_repo_fn = MagicMock(
+            side_effect=sentinel)
+
+        with self.assertRaises(RuntimeError) as cm:
+            self.scheduler.commit_scheduled_changes()
+        self.assertIs(cm.exception, sentinel)
 
 
 class TestPartialFileIO(unittest.TestCase):

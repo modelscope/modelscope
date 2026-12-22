@@ -6,6 +6,7 @@ from typing import Any, List, Optional
 
 from modelscope import get_logger
 from modelscope.metainfo import Tasks
+from modelscope.utils.architecture import resolve_trust_remote_code
 from modelscope.utils.ast_utils import INDEX_KEY
 from modelscope.utils.import_utils import (LazyImportModule,
                                            is_torch_available,
@@ -77,8 +78,12 @@ def get_default_automodel(config) -> Optional[type]:
     return None
 
 
-def get_hf_automodel_class(model_dir: str,
-                           task_name: Optional[str]) -> Optional[type]:
+def get_hf_automodel_class(
+        model_dir: str,
+        task_name: Optional[str],
+        *,
+        trust_remote_code: Optional[bool] = False) -> Optional[type]:
+    trust_remote_code = resolve_trust_remote_code(trust_remote_code)
     from modelscope import (AutoConfig, AutoModel, AutoModelForCausalLM,
                             AutoModelForSeq2SeqLM,
                             AutoModelForTokenClassification,
@@ -94,7 +99,8 @@ def get_hf_automodel_class(model_dir: str,
     if not os.path.exists(config_path):
         return None
     try:
-        config = AutoConfig.from_pretrained(model_dir, trust_remote_code=False)
+        config = AutoConfig.from_pretrained(
+            model_dir, trust_remote_code=trust_remote_code)
         if task_name is None:
             automodel_class = get_default_automodel(config)
         else:
@@ -114,7 +120,10 @@ def get_hf_automodel_class(model_dir: str,
 
 def try_to_load_hf_model(model_dir: str, task_name: str,
                          use_hf: Optional[bool], **kwargs):
-    automodel_class = get_hf_automodel_class(model_dir, task_name)
+    kwargs['trust_remote_code'] = resolve_trust_remote_code(
+        kwargs.get('trust_remote_code', False))
+    automodel_class = get_hf_automodel_class(
+        model_dir, task_name, trust_remote_code=kwargs['trust_remote_code'])
 
     if use_hf and automodel_class is None:
         raise ValueError(f'Model import failed. You used `use_hf={use_hf}`, '

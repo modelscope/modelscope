@@ -4,16 +4,25 @@
 from __future__ import annotations
 import inspect
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any
+from typing import Any, Optional
 
 
 class ArchitectureConfigError(ValueError):
     """Raised when model configuration violates the restricted architecture contract."""
 
 
+def resolve_trust_remote_code(trust_remote_code: Optional[bool]) -> bool:
+    """只有显式的布尔值 True 才授权执行仓库代码，None 等价于 False。"""
+    if trust_remote_code is None:
+        return False
+    if not isinstance(trust_remote_code, bool):
+        raise TypeError('trust_remote_code 必须为 bool 或 None')
+    return trust_remote_code
+
+
 def require_trust_remote_code(trust_remote_code: bool, context: str) -> None:
     """Enforce authorization before reading execution-affecting repo files."""
-    if not trust_remote_code:
+    if not resolve_trust_remote_code(trust_remote_code):
         raise RuntimeError(
             f'{context} requires `trust_remote_code=True` because it loads '
             'an architecture or artifact defined by the model repository.')

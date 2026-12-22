@@ -5,8 +5,6 @@ from contextlib import ExitStack
 from unittest import mock
 
 from modelscope.pipelines import builder as pipeline_builder
-from modelscope.pipelines.audio.linear_aec_pipeline import (
-    ArchitectureConfigError, _validate_aec_config, initialize_config)
 from modelscope.utils import automodel_utils
 from modelscope.utils.architecture import \
     ArchitectureConfigError as SharedArchitectureConfigError
@@ -45,8 +43,7 @@ class ArchitectureRegistrySecurityTest(unittest.TestCase):
 
 class PipelineTrustPropagationTest(unittest.TestCase):
 
-    def test_hub_verified_source_propagates_trust_and_skips_remote_repo_code(
-            self):
+    def test_explicit_opt_in_propagates_trust_and_skips_remote_repo_code(self):
         configuration = Config({
             'pipeline': {
                 'type': 'image-view-transform',
@@ -54,11 +51,6 @@ class PipelineTrustPropagationTest(unittest.TestCase):
             'allow_remote': True,
         })
         with ExitStack() as stack:
-            stack.enter_context(
-                mock.patch.object(
-                    pipeline_builder,
-                    'is_model_from_trusted_source',
-                    return_value=True))
             stack.enter_context(
                 mock.patch.object(
                     pipeline_builder,
@@ -82,7 +74,9 @@ class PipelineTrustPropagationTest(unittest.TestCase):
                 mock.patch.object(
                     pipeline_builder, 'build_pipeline', return_value=object()))
             pipeline_builder.pipeline(
-                task='image-view-transform', model='damo/known-model')
+                task='image-view-transform',
+                model='damo/known-model',
+                trust_remote_code=True)
 
         register_plugins.assert_called_once_with(None)
         register_repo.assert_called_once_with('/verified/snapshot', False)
@@ -129,6 +123,8 @@ class AecConfigurationSecurityTest(unittest.TestCase):
         }
 
     def test_known_legacy_aec_config_maps_to_static_architecture(self):
+        from modelscope.pipelines.audio.linear_aec_pipeline import (
+            _validate_aec_config, initialize_config)
         config = _validate_aec_config(self._config())
         self.assertEqual(config['nnet']['architecture'], 'mask_net')
         with mock.patch(
@@ -138,6 +134,8 @@ class AecConfigurationSecurityTest(unittest.TestCase):
         net.assert_called_once_with(**config['nnet']['args'])
 
     def test_aec_config_rejects_unapproved_module(self):
+        from modelscope.pipelines.audio.linear_aec_pipeline import (
+            ArchitectureConfigError, _validate_aec_config)
         with self.assertRaises(ArchitectureConfigError):
             _validate_aec_config(self._config(module='model.test'))
 

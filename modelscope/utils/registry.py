@@ -206,7 +206,17 @@ def build_from_cfg(cfg,
             f'type must be a str or valid type, but got {type(obj_type)}')
     try:
         if not obj_cls.__module__.startswith('modelscope'):
-            args.pop('trust_remote_code', None)
+            # SDK 的外部子类仍需接收授权，普通第三方类保持原有签名。
+            sdk_subclass = inspect.isclass(obj_cls) and any(
+                base.__module__.startswith('modelscope.')
+                for base in obj_cls.__mro__[1:])
+            parameters = inspect.signature(
+                obj_cls).parameters if sdk_subclass else {}
+            accepts_trust = 'trust_remote_code' in parameters or any(
+                parameter.kind is inspect.Parameter.VAR_KEYWORD
+                for parameter in parameters.values())
+            if not accepts_trust:
+                args.pop('trust_remote_code', None)
         if hasattr(obj_cls, '_instantiate'):
             return obj_cls._instantiate(**args)
         else:

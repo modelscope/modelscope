@@ -2,11 +2,10 @@
 from modelscope.metainfo import Trainers
 from modelscope.pipelines.builder import normalize_model_input
 from modelscope.pipelines.util import is_official_hub_path
-from modelscope.utils.automodel_utils import is_model_from_trusted_source
+from modelscope.utils.architecture import resolve_trust_remote_code
 from modelscope.utils.constant import DEFAULT_MODEL_REVISION
 from modelscope.utils.hub import read_config
-from modelscope.utils.plugins import (filter_plugin_in_whitelist,
-                                      register_modelhub_repo,
+from modelscope.utils.plugins import (register_modelhub_repo,
                                       register_plugins_repo)
 from modelscope.utils.registry import Registry, build_from_cfg
 
@@ -28,14 +27,8 @@ def build_trainer(name: str = Trainers.default, default_args: dict = None):
     default_args = default_args or {}
     model = default_args.get('model', None)
     model_revision = default_args.get('model_revision', DEFAULT_MODEL_REVISION)
-    model_id = model[0] if isinstance(model,
-                                      list) and len(model) > 0 else model
-    explicit_trust_remote_code = bool(
+    trust_remote_code = resolve_trust_remote_code(
         default_args.get('trust_remote_code', False))
-    trust_remote_code = bool(
-        explicit_trust_remote_code
-        or (is_model_from_trusted_source(model_id, model_revision)
-            if not explicit_trust_remote_code else False))
     default_args['trust_remote_code'] = trust_remote_code
 
     if isinstance(model, str) \
@@ -50,8 +43,7 @@ def build_trainer(name: str = Trainers.default, default_args: dict = None):
             if configuration:
                 plugins = configuration.safe_get('plugins')
                 allow_remote = configuration.get('allow_remote', False)
-                if (filter_plugin_in_whitelist(plugins)
-                        or allow_remote) and not trust_remote_code:
+                if (plugins or allow_remote) and not trust_remote_code:
                     raise RuntimeError(
                         'Detected plugins or allow_remote field in the model '
                         'configuration file, but trust_remote_code=True was '

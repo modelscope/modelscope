@@ -7,15 +7,14 @@ from typing import Any, Dict, List, Optional, Union
 from modelscope.hub.snapshot_download import snapshot_download
 from modelscope.metainfo import Models, Tasks
 from modelscope.models.builder import build_backbone, build_model
+from modelscope.utils.architecture import resolve_trust_remote_code
 from modelscope.utils.automodel_utils import (can_load_by_ms,
-                                              is_model_from_trusted_source,
                                               try_to_load_hf_model)
 from modelscope.utils.config import Config, ConfigDict
 from modelscope.utils.constant import DEFAULT_MODEL_REVISION, Invoke, ModelFile
 from modelscope.utils.device import verify_device
 from modelscope.utils.logger import get_logger
-from modelscope.utils.plugins import (filter_plugin_in_whitelist,
-                                      register_modelhub_repo,
+from modelscope.utils.plugins import (register_modelhub_repo,
                                       register_plugins_repo)
 
 logger = get_logger()
@@ -37,7 +36,8 @@ class Model(ABC):
         device_name = kwargs.get('device', 'gpu')
         verify_device(device_name)
         self._device_name = device_name
-        self.trust_remote_code = bool(kwargs.get('trust_remote_code', False))
+        self.trust_remote_code = resolve_trust_remote_code(
+            kwargs.get('trust_remote_code', False))
 
     def __call__(self, *args, **kwargs) -> Dict[str, Any]:
         return self.postprocess(self.forward(*args, **kwargs))
@@ -49,7 +49,7 @@ class Model(ABC):
 
         Args:
             info_str(str): The info showed to user if trust_remote_code is `False`.
-            model_dir(`Optional[str]`): The local model directory. If is a trusted model, check remote code will pass.
+            model_dir(`Optional[str]`): 保留兼容参数，本地目录不能赋予执行授权。
         """
         info_str = info_str or (
             'This model requires `trust_remote_code` to be `True` because it needs to '
@@ -110,6 +110,7 @@ class Model(ABC):
                 the config read out of the `model_name_or_path`
             device(str, `optional`): The device to load the model.
             trust_remote_code(bool, `optional`): Whether to trust and allow execution of remote code. Default is False.
+                仅显式 True 授权执行；None 等价于 False，发布者身份不能替代授权。
             **kwargs:
                 task(str, `optional`): The `Tasks` enumeration value to replace the task value
                     read out of config in the `model_name_or_path`. This is useful when the model to be loaded is not
@@ -135,6 +136,7 @@ class Model(ABC):
             >>> from modelscope.models import Model
             >>> Model.from_pretrained('damo/nlp_structbert_backbone_base_std', task='text-classification')
         """
+        trust_remote_code = resolve_trust_remote_code(trust_remote_code)
         prefetched = kwargs.get('model_prefetched')
         if prefetched is not None:
             kwargs.pop('model_prefetched')
@@ -143,11 +145,7 @@ class Model(ABC):
             kwargs.pop(Invoke.KEY)
         else:
             invoked_by = Invoke.PRETRAINED
-        is_remote_model = not osp.exists(model_name_or_path)
-        _model_trusted = (
-            is_model_from_trusted_source(model_name_or_path, revision)
-            if is_remote_model and not trust_remote_code else False)
-        trust_remote_code = bool(trust_remote_code or _model_trusted)
+        # 发布者身份和本地缓存均不能覆盖调用者的远程代码授权。
         ignore_file_pattern = kwargs.pop('ignore_file_pattern', None)
         if osp.exists(model_name_or_path):
             local_model_dir = model_name_or_path
@@ -186,8 +184,12 @@ class Model(ABC):
             use_hf = False
         model = None
         if use_hf in {True, None}:
-            model = try_to_load_hf_model(local_model_dir, task_name, use_hf,
-                                         **kwargs)
+            model = try_to_load_hf_model(
+                local_model_dir,
+                task_name,
+                use_hf,
+                trust_remote_code=trust_remote_code,
+                **kwargs)
         if model is not None:
             device_map = kwargs.pop('device_map', None)
             if device_map is None and device is not None:
@@ -204,8 +206,7 @@ class Model(ABC):
         plugins = None if builtin_config_model else cfg.safe_get('plugins')
         allow_remote = (
             cfg.get('allow_remote', False) and not builtin_config_model)
-        if (filter_plugin_in_whitelist(plugins)
-                or allow_remote) and not trust_remote_code:
+        if (plugins or allow_remote) and not trust_remote_code:
             raise RuntimeError(
                 'Detected plugins field in the model configuration file, but '
                 'trust_remote_code=True was not explicitly set.\n'
@@ -218,9 +219,7 @@ class Model(ABC):
                 'Please make sure that you can trust the external codes.')
         register_modelhub_repo(
             local_model_dir, allow_remote=trust_remote_code and allow_remote)
-        default_args = {}
-        if trust_remote_code:
-            default_args = {'trust_remote_code': True}
+        default_args = {'trust_remote_code': trust_remote_code}
         register_plugins_repo(plugins)
         for k, v in kwargs.items():
             model_cfg[k] = v
@@ -230,7 +229,7 @@ class Model(ABC):
             model_cfg.device = device
         if task_name is Tasks.backbone:
             model_cfg.init_backbone = True
-            model = build_backbone(model_cfg)
+            model = build_backbone(model_cfg, default_args=default_args)
         else:
             model = build_model(
                 model_cfg, task_name=task_name, default_args=default_args)

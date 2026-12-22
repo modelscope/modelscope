@@ -307,7 +307,7 @@ class Preprocessor(ABC):
         # for cv models.
         sub_cfg.update({'model_dir': model_dir})
         sub_cfg.update(kwargs)
-        # 仓库中的预处理器配置不能覆盖调用者的授权。
+        # Repository preprocessor configuration cannot override the caller's authorization.
         sub_cfg['trust_remote_code'] = trust_remote_code
         if 'type' in sub_cfg:
             if isinstance(sub_cfg, Sequence):

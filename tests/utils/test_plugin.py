@@ -170,7 +170,7 @@ class ModuleNameFromModelDirTest(unittest.TestCase):
 
 
 class RemoteCodeSecurityTest(unittest.TestCase):
-    """真实执行注册与导入链，只替换网络、pip 和第三方框架边界。"""
+    """Exercise real registration and imports; mock only network, pip, and framework boundaries."""
 
     def setUp(self):
         import modelscope.utils.plugins as plugins
@@ -471,7 +471,7 @@ class CanaryTrainer(BaseTrainer):
         original_scandir = os.scandir
 
         def guarded_scandir(path):
-            # 只禁止扫描模型目录，不能拦截 Config 临时文件的正常清理。
+            # Block only model directory scans, not normal cleanup of temporary Config files.
             if isinstance(path, (str, os.PathLike)):
                 candidate = os.path.abspath(path)
                 if os.path.commonpath((self.repo, candidate)) == self.repo:

@@ -206,7 +206,7 @@ def build_from_cfg(cfg,
             f'type must be a str or valid type, but got {type(obj_type)}')
     try:
         if not obj_cls.__module__.startswith('modelscope'):
-            # SDK 的外部子类仍需接收授权，普通第三方类保持原有签名。
+            # External SDK subclasses still need authorization; preserve ordinary third-party signatures.
             sdk_subclass = inspect.isclass(obj_cls) and any(
                 base.__module__.startswith('modelscope.')
                 for base in obj_cls.__mro__[1:])

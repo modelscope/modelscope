@@ -46,7 +46,7 @@ class Pipeline(ABC):
     """
 
     def initiate_single_model(self, model, **kwargs):
-        # False 也必须显式转发，不能让下层回退到其他默认策略。
+        # Forward False explicitly so lower layers cannot fall back to another default policy.
         kwargs['trust_remote_code'] = self.trust_remote_code
         if isinstance(model, str):
             logger.info(f'initiate model from {model}')
@@ -147,7 +147,7 @@ class Pipeline(ABC):
 
         Args:
             info_str(str): The info showed to user if trust_remote_code is `False`.
-            model_dir(`Optional[str]`): 保留兼容参数，本地目录不能赋予执行授权。
+            model_dir(`Optional[str]`): Retained for compatibility; local paths cannot authorize code execution.
         """
         info_str = info_str or (
             'This pipeline requires `trust_remote_code` to be `True` because it needs to '

@@ -12,7 +12,7 @@ class ArchitectureConfigError(ValueError):
 
 
 def resolve_trust_remote_code(trust_remote_code: Optional[bool]) -> bool:
-    """只有显式的布尔值 True 才授权执行仓库代码，None 等价于 False。"""
+    """Authorize repository code only for explicit boolean True; treat None as False."""
     if trust_remote_code is None:
         return False
     if not isinstance(trust_remote_code, bool):

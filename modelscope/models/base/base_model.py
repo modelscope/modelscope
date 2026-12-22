@@ -49,7 +49,7 @@ class Model(ABC):
 
         Args:
             info_str(str): The info showed to user if trust_remote_code is `False`.
-            model_dir(`Optional[str]`): 保留兼容参数，本地目录不能赋予执行授权。
+            model_dir(`Optional[str]`): Retained for compatibility; local paths cannot authorize code execution.
         """
         info_str = info_str or (
             'This model requires `trust_remote_code` to be `True` because it needs to '
@@ -110,7 +110,7 @@ class Model(ABC):
                 the config read out of the `model_name_or_path`
             device(str, `optional`): The device to load the model.
             trust_remote_code(bool, `optional`): Whether to trust and allow execution of remote code. Default is False.
-                仅显式 True 授权执行；None 等价于 False，发布者身份不能替代授权。
+                Only explicit True authorizes execution; None means False. Publisher identity cannot grant permission.
             **kwargs:
                 task(str, `optional`): The `Tasks` enumeration value to replace the task value
                     read out of config in the `model_name_or_path`. This is useful when the model to be loaded is not
@@ -145,7 +145,7 @@ class Model(ABC):
             kwargs.pop(Invoke.KEY)
         else:
             invoked_by = Invoke.PRETRAINED
-        # 发布者身份和本地缓存均不能覆盖调用者的远程代码授权。
+        # Publisher identity and local caches cannot override the caller's remote code authorization.
         ignore_file_pattern = kwargs.pop('ignore_file_pattern', None)
         if osp.exists(model_name_or_path):
             local_model_dir = model_name_or_path

@@ -125,7 +125,7 @@ def pipeline(task: str = None,
     if task is None and pipeline_name is None:
         raise ValueError('task or pipeline_name is required')
 
-    # 自动选择模型和发布者身份均不能隐式授权执行仓库代码。
+    # Automatic model selection and publisher identity cannot authorize repository code execution.
     pipeline_props = None
     if pipeline_name is None:
         # get default pipeline for this task
@@ -255,7 +255,7 @@ def pipeline(task: str = None,
     clear_llm_info(kwargs, pipeline_name)
     if kwargs:
         cfg.update(kwargs)
-    # 仓库配置不能开启远程代码执行；授权只能来自调用者。
+    # Repository configuration cannot enable remote code execution; only the caller can authorize it.
     cfg['trust_remote_code'] = trust_remote_code
 
     if preprocessor is not None:

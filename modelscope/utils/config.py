@@ -36,8 +36,9 @@ def check_trust_remote_code_for_config(filename,
 
     Loading a Python configuration runs its top-level code. Local directory
     names and cache layouts are attacker-controlled, so ``model_dir`` no longer
-    establishes trust. 调用者必须显式传入 ``trust_remote_code=True``；
-    发布者身份不能替代授权。JSON 和 YAML 仍作为被动数据读取。
+    establishes trust. Callers must explicitly pass ``trust_remote_code=True``;
+    publisher identity cannot replace authorization. JSON and YAML remain
+    passive data formats.
 
     Args:
         filename: Path to the candidate config file.

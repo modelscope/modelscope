@@ -92,7 +92,7 @@ class TextRankingTrainer(NlpEpochBasedTrainer):
 
     def compute_ndcg(self, result, k=10):
         ndcg = 0
-        from sklearn import ndcg_score
+        from sklearn.metrics import ndcg_score
         for res in result.values():
             sorted_res = sorted(res, key=lambda x: [0], reverse=True)
             labels = np.array([[ele[1] for ele in sorted_res]])
@@ -160,14 +160,10 @@ class TextRankingTrainer(NlpEpochBasedTrainer):
             total_spent_time += infer_end_time - infer_start_time
             total_samples += self.eval_dataloader.batch_size
 
-            def sigmoid(logits):
-                return np.exp(logits) / (1 + np.exp(logits))
-
-            logits = outputs['logits'].squeeze(-1).detach().cpu().numpy()
-            logits = sigmoid(logits).tolist()
-
             label_list.extend(label_ids)
-            logits_list.extend(logits)
+            # Rank by raw logits, as in TextRankingMetric. Sigmoid can
+            # collapse distinct high scores into a tie.
+            logits_list.extend(outputs['logits'].detach().reshape(-1).tolist())
             qid_list.extend(qids)
 
         logger.info('Inference time = {:.2f}s, [{:.4f} ms / sample] '.format(

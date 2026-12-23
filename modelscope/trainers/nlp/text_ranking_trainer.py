@@ -94,9 +94,16 @@ class TextRankingTrainer(NlpEpochBasedTrainer):
         ndcg = 0
         from sklearn.metrics import ndcg_score
         for res in result.values():
-            sorted_res = sorted(res, key=lambda x: [0], reverse=True)
-            labels = np.array([[ele[1] for ele in sorted_res]])
-            scores = np.array([[ele[0] for ele in sorted_res]])
+            # sklearn rejects one-document rankings. A relevant singleton
+            # attains its ideal gain, while zero ideal gain contributes zero.
+            if len(res) == 1:
+                gain = float(res[0][1])
+                if not np.isfinite(gain) or gain < 0:
+                    raise ValueError('NDCG requires finite nonnegative labels')
+                ndcg += float(gain > 0 and (k is None or k > 0))
+                continue
+            labels = np.array([[ele[1] for ele in res]])
+            scores = np.array([[ele[0] for ele in res]])
             ndcg += float(ndcg_score(labels, scores, k=k))
         ndcg = ndcg / len(result)
         return ndcg

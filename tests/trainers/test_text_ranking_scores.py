@@ -16,6 +16,15 @@ class ScoreModel(torch.nn.Module):
 
 class TestTextRankingScores(unittest.TestCase):
 
+    def test_ndcg_includes_queries_with_one_candidate(self):
+        trainer = object.__new__(TextRankingTrainer)
+        rows = {
+            1: [(0.2, 1)],
+            2: [(0.8, 0)],
+            3: [(0.1, 0), (0.7, 1)],
+        }
+        self.assertAlmostEqual(trainer.compute_ndcg(rows, k=1), 2 / 3)
+
     def test_numeric_relevance(self):
         trainer = object.__new__(TextRankingTrainer)
         rows = {7: [(0.9, 1.0), (0.1, 0.0)], 9: [(0.9, 0), (0.1, 1)]}

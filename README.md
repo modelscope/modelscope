@@ -309,3 +309,8 @@ This project is licensed under the [Apache License (Version 2.0)](https://github
   year = {2023}
 }
 ```
+
+
+## Contributing
+
+Contributions are welcome! Please see [CONTRIBUTING.md](./CONTRIBUTING.md) for details.

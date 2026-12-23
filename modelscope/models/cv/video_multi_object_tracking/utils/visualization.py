@@ -82,5 +82,5 @@ def show_multi_object_tracking_result(video_in_path, bboxes, labels,
                                            True)
         frame = plot_tracking(frame, cur_frame_boxes, cur_obj_ids, frame_idx)
         video_writer.write(frame)
-    video_writer.release
+    video_writer.release()
     cap.release()

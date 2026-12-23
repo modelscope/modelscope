@@ -84,7 +84,7 @@ class TextRankingTrainer(NlpEpochBasedTrainer):
             sorted_res = sorted(res, key=lambda x: x[0], reverse=True)
             ar = 0
             for index, ele in enumerate(sorted_res[:k]):
-                if str(ele[1]) == '1':
+                if ele[1] in (1, '1'):
                     ar = 1.0 / (index + 1)
                     break
             mrr += ar
@@ -92,11 +92,18 @@ class TextRankingTrainer(NlpEpochBasedTrainer):
 
     def compute_ndcg(self, result, k=10):
         ndcg = 0
-        from sklearn import ndcg_score
+        from sklearn.metrics import ndcg_score
         for res in result.values():
-            sorted_res = sorted(res, key=lambda x: [0], reverse=True)
-            labels = np.array([[ele[1] for ele in sorted_res]])
-            scores = np.array([[ele[0] for ele in sorted_res]])
+            # sklearn rejects one-document rankings. A relevant singleton
+            # attains its ideal gain, while zero ideal gain contributes zero.
+            if len(res) == 1:
+                gain = float(res[0][1])
+                if not np.isfinite(gain) or gain < 0:
+                    raise ValueError('NDCG requires finite nonnegative labels')
+                ndcg += float(gain > 0 and (k is None or k > 0))
+                continue
+            labels = np.array([[ele[1] for ele in res]])
+            scores = np.array([[ele[0] for ele in res]])
             ndcg += float(ndcg_score(labels, scores, k=k))
         ndcg = ndcg / len(result)
         return ndcg
@@ -160,14 +167,9 @@ class TextRankingTrainer(NlpEpochBasedTrainer):
             total_spent_time += infer_end_time - infer_start_time
             total_samples += self.eval_dataloader.batch_size
 
-            def sigmoid(logits):
-                return np.exp(logits) / (1 + np.exp(logits))
-
-            logits = outputs['logits'].squeeze(-1).detach().cpu().numpy()
-            logits = sigmoid(logits).tolist()
-
             label_list.extend(label_ids)
-            logits_list.extend(logits)
+            # Sigmoid can collapse distinct high scores into a tie.
+            logits_list.extend(outputs['logits'].detach().reshape(-1).tolist())
             qid_list.extend(qids)
 
         logger.info('Inference time = {:.2f}s, [{:.4f} ms / sample] '.format(

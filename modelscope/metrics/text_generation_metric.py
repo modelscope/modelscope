@@ -50,15 +50,17 @@ class TextGenerationMetric(Metric):
 
     def evaluate(self):
         assert self.preds, 'preds in TextGenerationMetric must not be empty!'
-        tmp = [(pred, tgt) for pred, tgt in zip(self.preds, self.tgts)
-               if self._check(pred, tgt)]
-        preds, tgts = zip(*tmp)
+        rouge_pairs = [(pred, tgt) for pred, tgt in zip(self.preds, self.tgts)
+                       if self._check(pred, tgt)]
 
         def mean(iter: Iterable) -> float:
             return sum(iter) / len(self.preds)
 
-        with extend_recursion_limit(preds, tgts):
-            rouge_scores = self.rouge.get_scores(hyps=preds, refs=tgts)
+        rouge_scores = []
+        if rouge_pairs:
+            preds, tgts = zip(*rouge_pairs)
+            with extend_recursion_limit(preds, tgts):
+                rouge_scores = self.rouge.get_scores(hyps=preds, refs=tgts)
         rouge_1 = mean(map(lambda score: score['rouge-1']['f'], rouge_scores))
         rouge_l = mean(map(lambda score: score['rouge-l']['f'], rouge_scores))
 

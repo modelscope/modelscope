@@ -62,7 +62,7 @@ class TextRankingMetric(Metric):
             sorted_res = sorted(res, key=lambda x: x[0], reverse=True)
             ar = 0
             for index, ele in enumerate(sorted_res[:self.mrr_k]):
-                if str(ele[1]) == '1':
+                if ele[1] in (1, '1'):
                     ar = 1.0 / (index + 1)
                     break
             mrr += ar

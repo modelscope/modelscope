@@ -358,7 +358,8 @@ class AigcModel:
         if cookies is None:
             raise ValueError('Token does not exist, please login first.')
 
-        headers.update({'Cookie': f"m_session_id={cookies['m_session_id']}"})
+        headers = dict(headers or {})
+        headers['Cookie'] = f"m_session_id={cookies['m_session_id']}"
 
         file_size = os.path.getsize(file_path)
 

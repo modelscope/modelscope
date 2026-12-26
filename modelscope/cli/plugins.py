@@ -35,9 +35,8 @@ class PluginsCMD(CLICommand):
         install.add_argument(
             '--force_update',
             '-f',
-            type=str,
-            default=False,
-            help='If force update the package')
+            action='store_true',
+            help='Upgrade the package even if it is already installed.')
 
         uninstall = sub.add_parser(
             'uninstall', help='Uninstall plugin packages.')

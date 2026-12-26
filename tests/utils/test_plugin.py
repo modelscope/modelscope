@@ -134,6 +134,24 @@ class PluginTest(unittest.TestCase):
         self.assertEqual(len(result.items()), len(OFFICIAL_PLUGINS))
 
 
+class PluginsManagerTest(unittest.TestCase):
+
+    def test_remove_plugins_from_file(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            manager = PluginsManager()
+            manager.file_path = os.path.join(tmp_dir, '.modelscope_plugins')
+            with open(manager.file_path, 'w') as f:
+                json.dump({'adaseq': {}, 'a': {}, 'other': {}}, f)
+
+            result = manager.remove_plugins_from_file('adaseq')
+            self.assertEqual(json.loads(result), {'a': {}, 'other': {}})
+            with open(manager.file_path) as f:
+                self.assertEqual(json.load(f), {'a': {}, 'other': {}})
+
+            result = manager.remove_plugins_from_file(['a', 'other'])
+            self.assertEqual(json.loads(result), {})
+
+
 class ModuleNameFromModelDirTest(unittest.TestCase):
     """Regression: snapshot revision paths must not become dotted module names."""
 

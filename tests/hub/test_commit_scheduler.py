@@ -467,6 +467,18 @@ class TestPartialFileIO(unittest.TestCase):
         large_partial.close()
 
     @unittest.skipUnless(test_level() >= 2, 'skip test in current test level')
+    def test_empty_snapshot_before_open(self) -> None:
+        self.test_file.write_bytes(b'')
+        size = self.test_file.stat().st_size
+        self.test_file.write_bytes(b'appended after stat')
+
+        partial_file = PartialFileIO(self.test_file, size_limit=size)
+        self.addCleanup(partial_file.close)
+        self.assertEqual(len(partial_file), 0)
+        self.assertEqual(partial_file.read(), b'')
+        self.assertEqual(partial_file.seek(0, SEEK_END), 0)
+
+    @unittest.skipUnless(test_level() >= 2, 'skip test in current test level')
     def test_partial_file_seek_and_tell(self) -> None:
         """Test seek and tell operations."""
         partial_file = PartialFileIO(self.test_file, size_limit=10)

@@ -3,7 +3,7 @@ import io
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import json
 import requests
@@ -91,6 +91,7 @@ class HubRetryTest(unittest.TestCase):
     def test_retry_broken_continue(self):
         content = b'0123456789abcdef'
         ranges = []
+        progress = Mock()
 
         def send(request, **kwargs):
             ranges.append(request.headers['Range'])
@@ -114,10 +115,45 @@ class HubRetryTest(unittest.TestCase):
                 file_name='payload.bin',
                 file_size=len(content),
                 cookies=None,
+                progress_callbacks=[progress],
                 disable_tqdm=True)
         self.assertEqual((Path(self.temp.name) / 'payload.bin').read_bytes(),
                          content)
         self.assertEqual(ranges, ['bytes=0-15', 'bytes=4-15'])
+        self.assertEqual(
+            sum(c.args[0]
+                for c in progress.return_value.update.call_args_list),
+            len(content))
+        self.assertIsNone(checksum)
+
+    def test_resume_when_server_ignores_range(self):
+        content = b'0123456789abcdef'
+        target = Path(self.temp.name) / 'payload.bin'
+        target.write_bytes(content[:4])
+        progress = Mock()
+
+        def send(request, **kwargs):
+            return _response(request, 200, content)
+
+        with patch(
+                'requests.sessions.Session.send',
+                side_effect=send) as transport:
+            checksum = http_get_model_file(
+                url='https://modelscope.test/download',
+                local_dir=self.temp.name,
+                file_name=target.name,
+                file_size=len(content),
+                cookies=None,
+                progress_callbacks=[progress],
+                disable_tqdm=True)
+
+        self.assertEqual(transport.call_args.args[0].headers['Range'],
+                         'bytes=4-15')
+        self.assertEqual(target.read_bytes(), content)
+        self.assertEqual(
+            sum(c.args[0]
+                for c in progress.return_value.update.call_args_list),
+            len(content))
         self.assertIsNone(checksum)
 
     def test_retry_broken_continue_retry_failed(self):

@@ -39,10 +39,10 @@ class Builder:
     def init_args(self, args: Any) -> Any:
         if not args.base_image:
             args.base_image = 'nvidia/cuda:13.0.3-devel-ubuntu22.04'
-        if not args.torch_version:
-            args.torch_version = '2.13.0'
-            args.torchaudio_version = '2.11.0'
-            args.torchvision_version = '0.28.0'
+        args.torch_version = args.torch_version or '2.13.0'
+        if args.torch_version == '2.13.0':
+            args.torchaudio_version = args.torchaudio_version or '2.11.0'
+            args.torchvision_version = args.torchvision_version or '0.28.0'
         if not args.optimum_version:
             args.optimum_version = '2.0.0'
         if not args.tf_version:
@@ -229,8 +229,9 @@ class OldGPUImageBuilder(Builder):
 
     def image(self) -> str:
         return (
-            f'{docker_registry}:ubuntu{self.args.ubuntu_version}-{self.args.python_tag}-'
-            f'torch{self.args.torch_version}-base')
+            f'{docker_registry}:ubuntu{self.args.ubuntu_version}-cuda{self.args.cuda_version}-'
+            f'{self.args.python_tag}-torch{self.args.torch_version}-tf{self.args.tf_version}-'
+            f'{self.args.modelscope_version}-test')
 
     def build(self):
         return self.run_cmd('docker', 'build',
@@ -251,13 +252,28 @@ class OldGPUImageBuilder(Builder):
         return self.run_cmd('docker', 'push', image_tag2)
 
 
+def cpu_base_image(args: Any) -> str:
+    # The historical "-base" tag inherits the CUDA development image.
+    return (f'{docker_registry}:ubuntu{args.ubuntu_version}-{args.python_tag}-'
+            f'torch{args.torch_version}-cpu-base')
+
+
 class BaseCPUImageBuilder(Builder):
+
+    def init_args(self, args: Any) -> Any:
+        if not args.base_image:
+            args.base_image = f'ubuntu:{args.ubuntu_version}'
+        return super().init_args(args)
 
     def generate_dockerfile(self) -> str:
         with open('docker/Dockerfile.ubuntu_base', 'r') as f:
             content = f.read()
         content = content.replace('{base_image}', self.args.base_image)
         content = content.replace('{use_gpu}', 'False')
+        content = content.replace('{torchvision_version}',
+                                  self.args.torchvision_version or '')
+        content = content.replace('{torchaudio_version}',
+                                  self.args.torchaudio_version or '')
         content = content.replace('{python_version}', self.args.python_version)
         content = content.replace('{torch_version}', self.args.torch_version)
         content = content.replace('{cudatoolkit_version}',
@@ -265,9 +281,7 @@ class BaseCPUImageBuilder(Builder):
         return content
 
     def image(self) -> str:
-        return (
-            f'{docker_registry}:ubuntu{self.args.ubuntu_version}-{self.args.python_tag}-'
-            f'torch{self.args.torch_version}-base')
+        return cpu_base_image(self.args)
 
     def build(self):
         return self.run_cmd('docker', 'build',
@@ -285,6 +299,8 @@ class BaseGPUImageBuilder(Builder):
             content = f.read()
         content = content.replace('{base_image}', self.args.base_image)
         content = content.replace('{use_gpu}', 'True')
+        content = content.replace('{torchvision_version}', '')
+        content = content.replace('{torchaudio_version}', '')
         content = content.replace('{python_version}', self.args.python_version)
         content = content.replace('{torch_version}', self.args.torch_version)
         content = content.replace('{cudatoolkit_version}',
@@ -305,6 +321,26 @@ class BaseGPUImageBuilder(Builder):
         return self.run_cmd('docker', 'push', self.image())
 
 
+def configure_ubuntu_packages(content: str, args: Any, target: str) -> str:
+    """Render the stable SDK and serving requirements without changing latest."""
+    # vLLM 0.27.1 needs Starlette >=1.0.1 and setuptools <81. Its pinned
+    # mistral-common requires NumPy <2.4 on the stable Python 3.12 image.
+    gpu = target == 'gpu'
+    numpy = 'numpy>=2.0,<2.4' if gpu else 'numpy>=2.0'
+    gradio = 'gradio>=6,<7' if gpu else 'gradio<5.33'
+    setuptools = 'setuptools>=80,<81' if gpu else 'setuptools>=80'
+    sdk = '.' if target == 'latest' else f"'.[framework,datasets]' '{numpy}'"
+    serving = (f"'vllm=={args.vllm_version}' '{gradio}' '{setuptools}'"
+               if gpu else '')
+    content = content.replace('{sdk_packages}', sdk)
+    content = content.replace('{serving_packages}', serving)
+    content = content.replace('{ms_agent_version}', args.ms_agent_version
+                              or '')
+    content = content.replace('{gradio}', gradio)
+    content = content.replace('{setuptools}', setuptools)
+    return content.replace('{numpy}', numpy)
+
+
 class StableCPUImageBuilder(Builder):
 
     def generate_dockerfile(self) -> str:
@@ -312,9 +348,7 @@ class StableCPUImageBuilder(Builder):
         version_args = (
             f'{self.args.torch_version} {self.args.torchvision_version} '
             f'{self.args.torchaudio_version}')
-        base_image = (
-            f'{docker_registry}:ubuntu{self.args.ubuntu_version}-{self.args.python_tag}'
-            f'-torch{self.args.torch_version}-base')
+        base_image = cpu_base_image(self.args)
         extra_content = ''
 
         with open('docker/Dockerfile.ubuntu', 'r') as f:
@@ -332,13 +366,11 @@ class StableCPUImageBuilder(Builder):
                                       self.args.torchvision_version)
             content = content.replace('{torchaudio_version}',
                                       self.args.torchaudio_version)
-            content = content.replace(
-                '{index_url}',
-                '--index-url https://download.pytorch.org/whl/cpu')
             content = content.replace('{modelscope_branch}',
                                       self.args.modelscope_branch)
             content = content.replace('{swift_branch}', self.args.swift_branch)
-        return self._remove_pynini_related_dependency(content)
+        content = self._remove_pynini_related_dependency(content)
+        return configure_ubuntu_packages(content, self.args, 'cpu')
 
     def image(self) -> str:
         return (
@@ -403,11 +435,11 @@ RUN pip install --no-cache-dir flashinfer-python \
                                       self.args.torchvision_version)
             content = content.replace('{torchaudio_version}',
                                       self.args.torchaudio_version)
-            content = content.replace('{index_url}', '')
             content = content.replace('{modelscope_branch}',
                                       self.args.modelscope_branch)
             content = content.replace('{swift_branch}', self.args.swift_branch)
-        return self._remove_pynini_related_dependency(content)
+        content = self._remove_pynini_related_dependency(content)
+        return configure_ubuntu_packages(content, self.args, 'gpu')
 
     def image(self) -> str:
         return (
@@ -465,11 +497,10 @@ RUN export PIP_EXTRA_INDEX_URL=https://pypi.org/simple && \
                                       self.args.torchvision_version)
             content = content.replace('{torchaudio_version}',
                                       self.args.torchaudio_version)
-            content = content.replace('{index_url}', '')
             content = content.replace('{modelscope_branch}',
                                       self.args.modelscope_branch)
             content = content.replace('{swift_branch}', self.args.swift_branch)
-        return content
+        return configure_ubuntu_packages(content, self.args, 'latest')
 
     def image(self) -> str:
         return (
@@ -1336,7 +1367,7 @@ def print_build_summary(results: List[Tuple[Builder, Optional[BaseException]]],
     print('===== OUTPUT IMAGES END =====')
 
 
-parser = argparse.ArgumentParser()
+parser = argparse.ArgumentParser(allow_abbrev=False)
 parser.add_argument(
     '--base_image',
     type=str,
@@ -1345,7 +1376,7 @@ parser.add_argument(
     'comma, semicolon or newline separated batch of tags, each one rebuilt in '
     'turn.')
 parser.add_argument('--image_type', type=str)
-parser.add_argument('--python_version', type=str, default='3.12.13')
+parser.add_argument('--python_version', type=str)
 parser.add_argument('--ubuntu_version', type=str, default='22.04')
 parser.add_argument('--torch_version', type=str, default=None)
 parser.add_argument('--torch_npu_version', type=str, default=None)
@@ -1412,10 +1443,31 @@ parser.add_argument(
     help='Optional AMD ROCm override tag. Default: auto-resolve newest '
     'concrete vllm/vllm-openai-rocm release tag from Docker Hub.')
 parser.add_argument('--dry_run', type=int, default=0)
+parser.add_argument(
+    '--ms_agent_version',
+    help='Exact ms-agent PyPI version, required only for stable CPU/GPU.')
 args = parser.parse_args()
+
+if args.image_type.lower() == 'stable':
+    if not args.ms_agent_version:
+        parser.error('--ms_agent_version is required for stable CPU/GPU')
+    if not re.fullmatch(r'\d+\.\d+\.\d+(?:rc\d+)?', args.ms_agent_version):
+        parser.error('Expected an ms-agent version such as X.Y.Z or X.Y.ZrcN')
+elif args.ms_agent_version:
+    parser.error('--ms_agent_version is only supported for stable CPU/GPU')
+
+# Old images inherit a fixed Python version from their prebuilt parents.
+if args.image_type.lower() == 'old':
+    args.python_version = args.python_version or '3.11.0'
+    if not re.fullmatch(r'3\.11\.\d+', args.python_version):
+        parser.error('Old images use Python 3.11. Leave python_version blank.')
+else:
+    args.python_version = args.python_version or '3.12.13'
 
 if args.image_type.lower() == 'base':
     builder_cls = [BaseCPUImageBuilder, BaseGPUImageBuilder]
+elif args.image_type.lower() == 'base_cpu':
+    builder_cls = [BaseCPUImageBuilder]
 elif args.image_type.lower() == 'old':
     builder_cls = [OldCPUImageBuilder, OldGPUImageBuilder]
 elif args.image_type.lower() == 'stable':
@@ -1445,12 +1497,11 @@ if args.image_type.lower() == 'minor':
 builders: List[Builder] = []
 for builder_class in builder_cls:
     for base_image in base_images:
-        # Keep the historical chaining where each builder receives the args as
-        # mutated by the previous one.
-        args = copy(args)
+        # Defaults chosen for a CPU target must not leak into the GPU target.
+        target_args = copy(args)
         if base_image is not None:
-            args.base_image = base_image
-        builders.append(builder_class(args, args.dry_run))
+            target_args.base_image = base_image
+        builders.append(builder_class(target_args, args.dry_run))
 
 if len(base_images) > 1:
     # Distinct base images may still normalize to the same output tag, which
@@ -1484,5 +1535,3 @@ for builder in builders:
 print_build_summary(build_results, bool(args.dry_run))
 if first_error is not None:
     raise first_error
-for builder in builder_cls:
-    builder(copy(args), args.dry_run)()

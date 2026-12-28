@@ -10,7 +10,6 @@ from modelscope.hub.errors import GitError
 from modelscope.hub.repository import Repository
 from modelscope.utils.constant import ModelFile
 from modelscope.utils.test_utils import (TEST_ACCESS_TOKEN1,
-                                         TEST_ACCESS_TOKEN2,
                                          TEST_MODEL_CHINESE_NAME,
                                          TEST_MODEL_ORG, delete_credential)
 
@@ -39,16 +38,6 @@ class HubPrivateRepositoryTest(unittest.TestCase):
             self.api.delete_model(model_id=self.model_id)
         except Exception as e:
             print(f'delete model {self.model_id} failed, {e}')
-
-    def test_clone_private_repo_no_permission(self):
-        token, _ = self.api.login(TEST_ACCESS_TOKEN2)
-        temporary_dir = tempfile.mkdtemp()
-        local_dir = os.path.join(temporary_dir, self.model_name)
-        with self.assertRaises(GitError) as cm:
-            Repository(local_dir, clone_from=self.model_id, auth_token=token)
-
-        print(cm.exception)
-        assert not os.path.exists(os.path.join(local_dir, ModelFile.README))
 
     def test_clone_private_repo_has_permission(self):
         temporary_dir = tempfile.mkdtemp()

@@ -135,6 +135,52 @@ class CheckpointHookTest(unittest.TestCase):
         self.assertIn(copy_src_files[0], output_files)
         self.assertIn(copy_src_files[-1], output_files)
 
+    def test_resume_from_checkpoint(self):
+        json_cfg = {
+            'task': 'image_classification',
+            'train': {
+                'work_dir': self.tmp_dir,
+                'dataloader': {
+                    'batch_size_per_gpu': 2,
+                    'workers_per_gpu': 1
+                },
+                'optimizer': {
+                    'type': 'SGD',
+                    'lr': 0.01
+                },
+                'lr_scheduler': {
+                    'type': 'StepLR',
+                    'step_size': 2
+                },
+                'hooks': [{
+                    'type': 'CheckpointHook',
+                    'interval': 1
+                }]
+            }
+        }
+
+        config_path = os.path.join(self.tmp_dir, ModelFile.CONFIGURATION)
+        with open(config_path, 'w') as f:
+            json.dump(json_cfg, f)
+
+        kwargs = dict(
+            cfg_file=config_path,
+            model=DummyModel(),
+            data_collator=None,
+            train_dataset=dummy_dataset,
+            max_epochs=2)
+        trainer = build_trainer(Trainers.default, kwargs)
+        trainer.train()
+
+        # The trainer state keeps the numpy random state, it must be loadable
+        # to continue the training.
+        kwargs['model'] = DummyModel()
+        kwargs['max_epochs'] = 3
+        trainer = build_trainer(Trainers.default, kwargs)
+        trainer.train(os.path.join(self.tmp_dir, f'{LogKeys.EPOCH}_2'))
+        self.assertEqual(trainer.epoch, 3)
+        self.assertIn(f'{LogKeys.EPOCH}_3.pth', os.listdir(self.tmp_dir))
+
 
 class BestCkptSaverHookTest(unittest.TestCase):
 

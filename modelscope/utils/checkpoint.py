@@ -10,6 +10,7 @@ from shutil import copytree, ignore_patterns, rmtree
 from typing import Callable, Dict, Optional, Union
 
 import json
+import numpy as np
 import torch
 from torch import nn
 from torch.optim import Optimizer
@@ -115,13 +116,44 @@ def save_checkpoint(model: torch.nn.Module,
         File.write(f.getvalue(), filename)
 
 
+def _numpy_safe_globals():
+    """Numpy globals needed to load the trainer state with `weights_only=True`.
+
+    The trainer state saved by `CheckpointHook` keeps the numpy random state
+    (an `ndarray`) and may keep numpy scalars (like a best metric value), which
+    the weights-only unpickler rejects by default.
+    """
+    try:
+        from numpy._core.multiarray import _reconstruct, scalar
+    except ImportError:
+        from numpy.core.multiarray import _reconstruct, scalar
+    # The concrete dtype classes, like `numpy.dtypes.UInt32DType`.
+    dtype_classes = {type(np.dtype(code)) for code in np.typecodes['All']}
+    return [
+        _reconstruct,
+        scalar,
+        # Files written with numpy<2 refer to the `numpy.core` module path.
+        (_reconstruct, 'numpy.core.multiarray._reconstruct'),
+        (scalar, 'numpy.core.multiarray.scalar'),
+        np.ndarray,
+        np.dtype,
+        *dtype_classes,
+    ]
+
+
 def load_checkpoint(filename,
                     model,
                     optimizer: Optimizer = None,
                     lr_scheduler: _LRScheduler = None):
     if not os.path.exists(filename):
         raise ValueError(f'Checkpoint file {filename} does not exist!')
-    checkpoint = torch.load(filename, map_location='cpu', weights_only=True)
+    if hasattr(torch.serialization, 'safe_globals'):
+        with torch.serialization.safe_globals(_numpy_safe_globals()):
+            checkpoint = torch.load(
+                filename, map_location='cpu', weights_only=True)
+    else:
+        checkpoint = torch.load(
+            filename, map_location='cpu', weights_only=True)
 
     if optimizer is not None:
         if 'optimizer' in checkpoint:

@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import uuid
 from contextlib import ExitStack
+from importlib import import_module
 from importlib.machinery import ModuleSpec
 from types import ModuleType, SimpleNamespace
 from unittest import mock
@@ -173,11 +174,11 @@ class RemoteCodeSecurityTest(unittest.TestCase):
     """Exercise real registration and imports; mock only network, pip, and framework boundaries."""
 
     def setUp(self):
-        import modelscope.utils.plugins as plugins
         from modelscope.models.base import base_model
         from modelscope.pipelines import builder as pipeline_builder
         from modelscope.trainers import builder as trainer_builder
 
+        plugins = import_module('modelscope.utils.plugins')
         self.plugins = plugins
         self.base_model = base_model
         self.pipeline_builder = pipeline_builder

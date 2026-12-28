@@ -159,17 +159,16 @@ class TestStudioCLIHelp(TestResultMixin, unittest.TestCase):
         'modelscope_hub with secret/variable description support required')
     def test_description_flag_in_help(self):
         """``--description`` is exposed on secret/variable add and update."""
-        for cli_args in (('studio', 'secret', 'add'),
-                         ('studio', 'secret', 'update'),
-                         ('studio', 'variable', 'add'),
-                         ('studio', 'variable', 'update')):
+        for cli_args in (('studio', 'secret', 'add'), ('studio', 'secret',
+                                                       'update'),
+                         ('studio', 'variable', 'add'), ('studio', 'variable',
+                                                         'update')):
             stat, output = self._run_help(*cli_args)
             self.assertEqual(stat, 0, output)
             self.assertIn('--description', output)
 
-    @unittest.skipUnless(
-        _hub_supports_studio_oauth(),
-        'modelscope_hub with Studio OAuth flags required')
+    @unittest.skipUnless(_hub_supports_studio_oauth(),
+                         'modelscope_hub with Studio OAuth flags required')
     def test_oauth_flags_in_create_help(self):
         """``create`` exposes the Studio OAuth app configuration flags."""
         stat, output = self._run_help('create')
@@ -179,9 +178,8 @@ class TestStudioCLIHelp(TestResultMixin, unittest.TestCase):
                      '--oauth-homepage-url'):
             self.assertIn(flag, output)
 
-    @unittest.skipUnless(
-        _hub_supports_studio_oauth(),
-        'modelscope_hub with Studio OAuth flags required')
+    @unittest.skipUnless(_hub_supports_studio_oauth(),
+                         'modelscope_hub with Studio OAuth flags required')
     def test_oauth_flags_in_settings_help(self):
         """``studio settings`` exposes the Studio OAuth app flags."""
         stat, output = self._run_help('studio', 'settings')
@@ -385,9 +383,8 @@ class TestStudioOAuthSettingsDispatch(TestResultMixin, unittest.TestCase):
         base.update(oauth_fields)
         return argparse.Namespace(**base)
 
-    @unittest.skipUnless(
-        _hub_supports_studio_oauth(),
-        'modelscope_hub with Studio OAuth flags required')
+    @unittest.skipUnless(_hub_supports_studio_oauth(),
+                         'modelscope_hub with Studio OAuth flags required')
     def test_oauth_flags_reach_update_repo_settings(self):
         from unittest.mock import MagicMock
         args = self._settings_namespace(
@@ -398,8 +395,8 @@ class TestStudioOAuthSettingsDispatch(TestResultMixin, unittest.TestCase):
             oauth_homepage_url='https://example.org',
         )
         mock_api = MagicMock()
-        with patch('modelscope_hub.cli.studio.make_api',
-                   return_value=mock_api):
+        with patch(
+                'modelscope_hub.cli.studio.make_api', return_value=mock_api):
             StudioCMD(args).execute()
         mock_api.update_repo_settings.assert_called_once_with(
             'owner/demo',
@@ -411,22 +408,20 @@ class TestStudioOAuthSettingsDispatch(TestResultMixin, unittest.TestCase):
             oauth_homepage_url='https://example.org',
         )
 
-    @unittest.skipUnless(
-        _hub_supports_studio_oauth(),
-        'modelscope_hub with Studio OAuth flags required')
+    @unittest.skipUnless(_hub_supports_studio_oauth(),
+                         'modelscope_hub with Studio OAuth flags required')
     def test_disable_oauth_sends_false(self):
         from unittest.mock import MagicMock
         args = self._settings_namespace(oauth_enabled=False)
         mock_api = MagicMock()
-        with patch('modelscope_hub.cli.studio.make_api',
-                   return_value=mock_api):
+        with patch(
+                'modelscope_hub.cli.studio.make_api', return_value=mock_api):
             StudioCMD(args).execute()
         mock_api.update_repo_settings.assert_called_once_with(
             'owner/demo', 'studio', oauth_enabled=False)
 
-    @unittest.skipUnless(
-        _hub_supports_studio_oauth(),
-        'modelscope_hub with Studio OAuth flags required')
+    @unittest.skipUnless(_hub_supports_studio_oauth(),
+                         'modelscope_hub with Studio OAuth flags required')
     def test_lone_oauth_scope_without_enabled_is_rejected(self):
         # The server applies the oauth_* group only when oauth_enabled is
         # explicitly present; the CLI must reject a lone scope flag instead of
@@ -456,19 +451,25 @@ class TestStudioOAuthArgvToHttpRequest(unittest.TestCase):
             with patch('builtins.print'):
                 return run_cmd(list(argv))
 
-    @unittest.skipUnless(
-        _hub_supports_studio_oauth(),
-        'modelscope_hub with Studio OAuth flags required')
+    @unittest.skipUnless(_hub_supports_studio_oauth(),
+                         'modelscope_hub with Studio OAuth flags required')
     def test_documented_settings_command_reaches_http_boundary(self):
         from unittest.mock import MagicMock
         mock_request = MagicMock(return_value={'oauth_enabled': True})
         code = self._run_cli(
             [
-                '--token', 'test-token',
-                'studio', 'settings', 'owner/demo',
-                '--oauth-enabled', '--oauth-scope', 'openid profile',
-                '--oauth-token-expire-time', '4',
-                '--oauth-callback-url', 'https://example.org/cb',
+                '--token',
+                'test-token',
+                'studio',
+                'settings',
+                'owner/demo',
+                '--oauth-enabled',
+                '--oauth-scope',
+                'openid profile',
+                '--oauth-token-expire-time',
+                '4',
+                '--oauth-callback-url',
+                'https://example.org/cb',
             ],
             mock_request,
         )
@@ -481,21 +482,31 @@ class TestStudioOAuthArgvToHttpRequest(unittest.TestCase):
         self.assertIs(body['oauth_enabled'], True)
         self.assertEqual(body['oauth_scope'], 'openid profile')
         self.assertEqual(body['oauth_token_expire_time'], 4)
-        self.assertEqual(body['oauth_callback_urls'], ['https://example.org/cb'])
+        self.assertEqual(body['oauth_callback_urls'],
+                         ['https://example.org/cb'])
 
-    @unittest.skipUnless(
-        _hub_supports_studio_oauth(),
-        'modelscope_hub with Studio OAuth flags required')
+    @unittest.skipUnless(_hub_supports_studio_oauth(),
+                         'modelscope_hub with Studio OAuth flags required')
     def test_documented_create_command_reaches_http_boundary(self):
         from unittest.mock import MagicMock
-        mock_request = MagicMock(
-            return_value={'id': 'owner/oauth-demo', 'owner': 'owner', 'repo_name': 'oauth-demo'})
+        mock_request = MagicMock(return_value={
+            'id': 'owner/oauth-demo',
+            'owner': 'owner',
+            'repo_name': 'oauth-demo'
+        })
         code = self._run_cli(
             [
-                '--token', 'test-token',
-                'create', 'owner/oauth-demo', '--repo-type', 'studio',
-                '--oauth-enabled', '--oauth-scope', 'openid profile',
-                '--oauth-token-expire-time', '4',
+                '--token',
+                'test-token',
+                'create',
+                'owner/oauth-demo',
+                '--repo-type',
+                'studio',
+                '--oauth-enabled',
+                '--oauth-scope',
+                'openid profile',
+                '--oauth-token-expire-time',
+                '4',
             ],
             mock_request,
         )
@@ -509,9 +520,8 @@ class TestStudioOAuthArgvToHttpRequest(unittest.TestCase):
         self.assertEqual(body['oauth_scope'], 'openid profile')
         self.assertEqual(body['oauth_token_expire_time'], 4)
 
-    @unittest.skipUnless(
-        _hub_supports_studio_oauth(),
-        'modelscope_hub with Studio OAuth flags required')
+    @unittest.skipUnless(_hub_supports_studio_oauth(),
+                         'modelscope_hub with Studio OAuth flags required')
     def test_create_with_lone_oauth_scope_sends_no_request(self):
         # The create contract decodes oauth_enabled as a plain bool, so detail
         # fields without an explicit flag are silently dropped server-side;
@@ -520,26 +530,37 @@ class TestStudioOAuthArgvToHttpRequest(unittest.TestCase):
         mock_request = MagicMock()
         code = self._run_cli(
             [
-                '--token', 'test-token',
-                'create', 'owner/demo', '--repo-type', 'studio',
-                '--oauth-scope', 'openid',
+                '--token',
+                'test-token',
+                'create',
+                'owner/demo',
+                '--repo-type',
+                'studio',
+                '--oauth-scope',
+                'openid',
             ],
             mock_request,
         )
         self.assertEqual(code, 2)
         mock_request.assert_not_called()
 
-    @unittest.skipUnless(
-        _hub_supports_studio_oauth(),
-        'modelscope_hub with Studio OAuth flags required')
+    @unittest.skipUnless(_hub_supports_studio_oauth(),
+                         'modelscope_hub with Studio OAuth flags required')
     def test_create_no_oauth_enabled_sends_explicit_false(self):
         from unittest.mock import MagicMock
-        mock_request = MagicMock(
-            return_value={'id': 'owner/demo', 'owner': 'owner', 'repo_name': 'demo'})
+        mock_request = MagicMock(return_value={
+            'id': 'owner/demo',
+            'owner': 'owner',
+            'repo_name': 'demo'
+        })
         code = self._run_cli(
             [
-                '--token', 'test-token',
-                'create', 'owner/demo', '--repo-type', 'studio',
+                '--token',
+                'test-token',
+                'create',
+                'owner/demo',
+                '--repo-type',
+                'studio',
                 '--no-oauth-enabled',
             ],
             mock_request,

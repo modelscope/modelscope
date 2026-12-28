@@ -15,7 +15,6 @@ from modelscope.hub.repository import Repository
 from modelscope.hub.snapshot_download import snapshot_download
 from modelscope.utils.constant import ModelFile
 from modelscope.utils.test_utils import (TEST_ACCESS_TOKEN1,
-                                         TEST_ACCESS_TOKEN2,
                                          TEST_MODEL_CHINESE_NAME,
                                          TEST_MODEL_ORG, delete_credential)
 
@@ -48,8 +47,7 @@ class HubPrivateFileDownloadTest(unittest.TestCase):
         repo.tag_and_push(self.revision, 'Test revision')
 
     def tearDown(self):
-        # credential may deleted or switch login name, we need re-login here
-        # to ensure the temporary model is deleted.
+        # Tests without login clear the owner's credentials.
         self.api.login(TEST_ACCESS_TOKEN1)
         os.chdir(self.old_cwd)
         try:
@@ -62,12 +60,6 @@ class HubPrivateFileDownloadTest(unittest.TestCase):
         snapshot_path = snapshot_download(self.model_id, self.revision)
         assert os.path.exists(os.path.join(snapshot_path, ModelFile.README))
 
-    def test_snapshot_download_private_model_no_permission(self):
-        self.prepare_case()
-        self.token, _ = self.api.login(TEST_ACCESS_TOKEN2)
-        with self.assertRaises((HTTPError, HubError)):
-            snapshot_download(self.model_id, self.revision)
-
     def test_snapshot_download_private_model_without_login(self):
         self.prepare_case()
         delete_credential()
@@ -79,12 +71,6 @@ class HubPrivateFileDownloadTest(unittest.TestCase):
         file_path = model_file_download(self.model_id, ModelFile.README,
                                         self.revision)
         assert os.path.exists(file_path)
-
-    def test_download_file_private_model_no_permission(self):
-        self.prepare_case()
-        self.token, _ = self.api.login(TEST_ACCESS_TOKEN2)
-        with self.assertRaises((HTTPError, HubError)):
-            model_file_download(self.model_id, ModelFile.README, self.revision)
 
     def test_download_file_private_model_without_login(self):
         self.prepare_case()

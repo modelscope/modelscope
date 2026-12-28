@@ -17,21 +17,24 @@ on:
         description: 'ModelScope version to use(x.xx.x)'
         required: true
       swift_branch:
-        description: 'SWIFT branch to use(release/x.xx)'
+        description: 'SWIFT branch or tag (e.g. v4.6.2)'
         required: true
+      ms_agent_version:
+        description: 'ms-agent PyPI version (X.Y.Z or X.Y.ZrcN). Required for stable CPU/GPU only. Leave blank otherwise.'
+        type: string
+        required: false
       ci_image:
         description: 'Set as the CI image'
         default: '0'
         required: false
       other_params:
-        description: 'Other params in --xxx xxx'
+        description: 'Extra build flags (--name value). Do not repeat form fields.'
         required: false
       python_version:
-        description: 'Python version to use, default is 3.12.13'
+        description: 'Python version (blank for defaults). Base/stable/latest use 3.12.13. Old images require 3.11. AMD and Ascend inherit their base.'
         required: false
-        default: '3.12.13'
 
-run-name: Docker-${{ inputs.modelscope_branch }}-${{ inputs.image_type }}-${{ inputs.workflow_name }}-${{ inputs.python_version }}-by-@${{ github.actor }}
+run-name: Docker-${{ inputs.modelscope_branch }}-${{ inputs.image_type }}-${{ inputs.workflow_name }}-${{ inputs.python_version || 'default' }}-by-@${{ github.actor }}
 
 jobs:
   build:
@@ -54,7 +57,40 @@ jobs:
         ref: ${{ github.event.inputs.modelscope_branch }}
 
     - name: Build Docker Image
+      shell: bash
+      env:
+        IMAGE_TYPE: ${{ inputs.image_type }}
+        MODELSCOPE_BRANCH: ${{ inputs.modelscope_branch }}
+        MODELSCOPE_VERSION: ${{ inputs.modelscope_version }}
+        SWIFT_BRANCH: ${{ inputs.swift_branch }}
+        MS_AGENT_VERSION: ${{ inputs.ms_agent_version }}
+        PYTHON_VERSION: ${{ inputs.python_version }}
+        CI_IMAGE: ${{ inputs.ci_image }}
+        OTHER_PARAMS: ${{ inputs.other_params }}
       run: |
         set -e
         source ~/.bashrc
-        python docker/build_image.py --image_type ${{ github.event.inputs.image_type }} --python_version ${{ github.event.inputs.python_version }} --modelscope_branch ${{ github.event.inputs.modelscope_branch }} --modelscope_version ${{ github.event.inputs.modelscope_version }} --swift_branch ${{ github.event.inputs.swift_branch }} --ci_image ${{ github.event.inputs.ci_image }} ${{ github.event.inputs.other_params }}
+        build_args=(
+          --image_type "$IMAGE_TYPE"
+          --modelscope_branch "$MODELSCOPE_BRANCH"
+          --modelscope_version "$MODELSCOPE_VERSION"
+          --swift_branch "$SWIFT_BRANCH"
+          --ci_image "${CI_IMAGE:-0}"
+        )
+        if [[ -n "$PYTHON_VERSION" ]]; then
+          build_args+=(--python_version "$PYTHON_VERSION")
+        fi
+        if [[ -n "$MS_AGENT_VERSION" ]]; then
+          build_args+=(--ms_agent_version "$MS_AGENT_VERSION")
+        fi
+        # Do not let an extra option replace a value selected in the form.
+        read -r -a extra_args <<< "$OTHER_PARAMS"
+        for arg in "${extra_args[@]}"; do
+          case "${arg%%=*}" in
+            --image_type|--modelscope_branch|--modelscope_version|--swift_branch|--ms_agent_version|--python_version|--ci_image)
+              echo "::error::Use the dedicated ${arg%%=*} field instead of other_params"
+              exit 1
+              ;;
+          esac
+        done
+        python docker/build_image.py "${build_args[@]}" "${extra_args[@]}"

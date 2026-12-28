@@ -3,14 +3,14 @@
 # resolve the GPU serving stack together so pip cannot silently demote MCP.
 set -euo pipefail
 image_type=$1
-agent=$2
+agent_version=$2
 torch_version=$3
 vllm_version=$4
 
 sdk_version=$(python -c 'from importlib.metadata import version; print(version("modelscope"))')
 # Re-resolve the actual SDK extras after the training stack. Do not apply
 # SWIFT's overrides here, or let pip replace the SDK built from the release.
-packages=("$agent" "modelscope[framework,datasets]==$sdk_version"
+packages=("ms-agent==$agent_version" "modelscope[framework,datasets]==$sdk_version"
           "mcp==2.1.1")
 if [[ "$image_type" == gpu ]]; then
     packages+=("torch==$torch_version" "vllm==$vllm_version" "gradio>=6,<7"
@@ -35,7 +35,7 @@ from ms_agent.tui.app import TuiApp
 
 if MsDataset.load(['ok'], target='text')[0]['text'] != 'ok':
     raise SystemExit('ModelScope failed to read an in-memory dataset')
-for name in ('modelscope', 'modelscope-hub', 'datasets', 'ms-agent', 'mcp'):
+for name in ('modelscope', 'modelscope-hub', 'datasets', 'ms-swift', 'ms-agent', 'mcp'):
     print(f'{name}=={version(name)}')
 PY
 ms-agent tui --help >/dev/null

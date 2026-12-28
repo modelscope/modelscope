@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run in the SWIFT checkout. Only its install may override dependency bounds.
+# Install the checkout selected by --swift_branch, including its eval extra.
 # Keep the original SWIFT metadata so pip check can still report mismatches.
 set -euo pipefail
 
@@ -17,3 +17,6 @@ printf '%s\n' "$2" >> "$overrides"
 python -m pip install --no-cache-dir --target "$work/tools" 'uv==0.11.1'
 "$work/tools/bin/uv" pip install --no-cache --python "$(command -v python)" \
     --constraints "$PIP_CONSTRAINT" --overrides "$overrides" '.[eval]'
+
+# Keep later pip installs on the version built from the selected checkout.
+python -c 'from importlib.metadata import version; print("ms-swift==" + version("ms-swift"))' | tee -a "$PIP_CONSTRAINT"

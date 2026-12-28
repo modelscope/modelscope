@@ -337,19 +337,10 @@ def configure_ubuntu_packages(content: str, args: Any, target: str) -> str:
                         '/tmp/install_stable_swift.sh')
         swift_install = ('bash /tmp/install_stable_swift.sh '
                          '/var/modelscope/framework.txt "{numpy}"')
-        mount = ''
-        requirement = 'ms-agent>=1.7,<2'
-        if args.ms_agent_version:
-            requirement = f'ms-agent=={args.ms_agent_version}'
-        elif args.ms_agent_wheel:
-            # A bind mount keeps the wheel archive out of the final layers.
-            requirement = f'/tmp/{args.ms_agent_wheel}'
-            mount = (f'--mount=type=bind,source={args.ms_agent_wheel},'
-                     f'target={requirement} ')
         install = (
             'COPY docker/scripts/install_ms_agent.sh /tmp/install_ms_agent.sh\n'
-            f'RUN {mount}bash /tmp/install_ms_agent.sh {target} '
-            f"'{requirement}' '{args.torch_version}' '{args.vllm_version}'")
+            f"RUN bash /tmp/install_ms_agent.sh {target} '{args.ms_agent_version}' "
+            f"'{args.torch_version}' '{args.vllm_version}'")
         if target == 'cpu':
             install += ('\nCOPY docker/scripts/check_cpu_image.py /tmp/\n'
                         'RUN python /tmp/check_cpu_image.py')
@@ -1394,7 +1385,7 @@ def print_build_summary(results: List[Tuple[Builder, Optional[BaseException]]],
     print('===== OUTPUT IMAGES END =====')
 
 
-parser = argparse.ArgumentParser()
+parser = argparse.ArgumentParser(allow_abbrev=False)
 parser.add_argument(
     '--base_image',
     type=str,
@@ -1403,7 +1394,7 @@ parser.add_argument(
     'comma, semicolon or newline separated batch of tags, each one rebuilt in '
     'turn.')
 parser.add_argument('--image_type', type=str)
-parser.add_argument('--python_version', type=str, default='3.12.13')
+parser.add_argument('--python_version', type=str)
 parser.add_argument('--ubuntu_version', type=str, default='22.04')
 parser.add_argument('--torch_version', type=str, default=None)
 parser.add_argument('--torch_npu_version', type=str, default=None)
@@ -1470,35 +1461,32 @@ parser.add_argument(
     help='Optional AMD ROCm override tag. Default: auto-resolve newest '
     'concrete vllm/vllm-openai-rocm release tag from Docker Hub.')
 parser.add_argument('--dry_run', type=int, default=0)
-agent = parser.add_mutually_exclusive_group()
-agent.add_argument(
+parser.add_argument(
     '--ms_agent_version',
-    help='Pin a published stable-image ms-agent release.')
-agent.add_argument(
-    '--ms_agent_wheel',
-    help='Use a candidate wheel at the Docker context root (stable only).')
+    help='Exact ms-agent PyPI version, required only for stable CPU/GPU.')
 args = parser.parse_args()
 
-if args.ms_agent_version or args.ms_agent_wheel:
-    if args.image_type.lower() != 'stable':
-        parser.error('ms-agent overrides require --image_type stable')
-    if args.ms_agent_version and not re.fullmatch(r'\d+\.\d+\.\d+(?:rc\d+)?',
-                                                  args.ms_agent_version):
-        parser.error('Expected an ms-agent version such as X.Y.Z')
-    if args.ms_agent_wheel:
-        wheel = args.ms_agent_wheel
-        pattern = r'ms_agent-[a-zA-Z0-9.+]+-py3-none-any\.whl'
-        if not re.fullmatch(pattern, wheel) or not os.path.isfile(wheel):
-            parser.error(
-                'Expected an ms_agent wheel in the Docker context root')
+if args.image_type.lower() == 'stable':
+    if not args.ms_agent_version:
+        parser.error('--ms_agent_version is required for stable CPU/GPU')
+    if not re.fullmatch(r'\d+\.\d+\.\d+(?:rc\d+)?', args.ms_agent_version):
+        parser.error('Expected an ms-agent version such as X.Y.Z or X.Y.ZrcN')
+elif args.ms_agent_version:
+    parser.error('--ms_agent_version is only supported for stable CPU/GPU')
+
+# Old images inherit a fixed Python version from their prebuilt parents.
+if args.image_type.lower() == 'old':
+    args.python_version = args.python_version or '3.11.0'
+    if not re.fullmatch(r'3\.11\.\d+', args.python_version):
+        parser.error('Old images use Python 3.11. Leave python_version blank.')
+else:
+    args.python_version = args.python_version or '3.12.13'
 
 if args.image_type.lower() == 'base':
     builder_cls = [BaseCPUImageBuilder, BaseGPUImageBuilder]
 elif args.image_type.lower() == 'base_cpu':
     builder_cls = [BaseCPUImageBuilder]
 elif args.image_type.lower() == 'old':
-    # Both prebuilt 1.34.0 parents use Python 3.11.
-    args.python_version = '3.11.0'
     builder_cls = [OldCPUImageBuilder, OldGPUImageBuilder]
 elif args.image_type.lower() == 'stable':
     builder_cls = [StableCPUImageBuilder, StableGPUImageBuilder]

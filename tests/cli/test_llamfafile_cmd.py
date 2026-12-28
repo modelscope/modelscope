@@ -1,6 +1,7 @@
 import argparse
 import subprocess
 import unittest
+from unittest.mock import patch
 
 from modelscope.cli.llamafile import LlamafileCMD
 
@@ -49,6 +50,22 @@ class LlamafileCMDTest(unittest.TestCase):
             'llamafile matching criteria found: [My-Model-14B-Q2_K.llamafile]'
             in output)
         self.assertTrue('Launching model with llamafile' in output)
+
+    @patch('modelscope.cli.llamafile.model_file_download')
+    @patch('modelscope.cli.llamafile.HubApi')
+    def test_missing_explicit_file(self, hub_api, download):
+        parser = argparse.ArgumentParser()
+        LlamafileCMD.register(parser.add_subparsers())
+        args = parser.parse_args([
+            self.cmd, '--model', self.model_id, '--file', 'missing.llamafile',
+            '--launch', 'False'
+        ])
+        other = 'other.llamafile'
+        hub_api.return_value.get_model_files.return_value = [{'Path': other}]
+        download.return_value = other
+        with self.assertRaisesRegex(ValueError, 'missing.llamafile'):
+            LlamafileCMD(args).execute()
+        download.assert_not_called()
 
     def test_given_file(self):
         file = 'My-Model-14B-FP16.llamafile'

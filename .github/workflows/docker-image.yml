@@ -20,7 +20,7 @@ on:
         description: 'SWIFT branch or tag (e.g. v4.6.2)'
         required: true
       ms_agent_version:
-        description: 'ms-agent PyPI version (X.Y.Z or X.Y.ZrcN). Required for stable CPU/GPU only. Leave blank otherwise.'
+        description: 'ms-agent PyPI version'
         type: string
         required: false
       ci_image:

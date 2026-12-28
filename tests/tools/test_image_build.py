@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class ImageBuildTest(unittest.TestCase):
 
-    def build(self, image_type, *extra):
+    def build(self, image_type, *extra, probe=None):
         script = str(ROOT / 'docker/build_image.py')
         argv = [
             script, '--image_type', image_type, '--modelscope_version',
@@ -28,8 +28,11 @@ class ImageBuildTest(unittest.TestCase):
         builds = {}
         pushes = []
 
-        def docker(cmd, check):
+        def docker(cmd, check, **kwargs):
             self.assertEqual(cmd[0], 'docker')
+            if probe is not None and kwargs.get('capture_output'):
+                return subprocess.CompletedProcess(
+                    cmd, 0, stdout=probe.get(cmd[1], ''))
             if cmd[1] == 'build':
                 tag = cmd[cmd.index('-t') + 1]
                 self.assertNotIn(tag, builds)
@@ -159,6 +162,38 @@ class ImageBuildTest(unittest.TestCase):
             with self.subTest(target=target), redirect_stderr(io.StringIO()), \
                     self.assertRaises(SystemExit):
                 self.build(target, '--ms_agent_version', '1.7.2')
+
+    def test_amd_tag_uses_distribution_and_rocm_sdk_versions(self):
+        probe = {
+            'run': ('{"ubuntu":"22.04","python":"3.14.10",'
+                    '"torch":"2.14.0+rocm10.1.0","torch_hip":"7.16.26385"}'),
+            'history': ('LABEL org.opencontainers.image.version=0.36.0\n'
+                        'ARG ROCM_SDK_VERSION=10.1.0\n'
+                        'LABEL org.opencontainers.image.version=22.04')
+        }
+        args = ('amd', '--base_image_tag', 'v0.36.0')
+        tag, = self.build(*args, probe=probe)
+        self.assertEqual(
+            tag,
+            'local/ms:ubuntu22.04-rocm10.1.0-py314-torch2.14.0-1.41.0-test')
+
+        # The vLLM version label cannot stand in for a missing OS release.
+        without_os = dict(probe, run='{"python":"3.14","torch":"2.14.0"}')
+        with self.assertRaises(RuntimeError):
+            self.build(*args, probe=without_os)
+
+        # HIP has its own version and cannot stand in for a missing SDK.
+        probe['history'] = ''
+        with self.assertRaises(RuntimeError):
+            self.build(*args, probe=probe)
+
+    def test_amd_legacy_rocm_version(self):
+        probe = {
+            'run': '{"ubuntu":"22.04","python":"3.12","torch":"2.12.0"}',
+            'history': 'ARG ROCM_VERSION=7.2.3'
+        }
+        tag, = self.build('amd', '--base_image_tag', 'v0.28.0', probe=probe)
+        self.assertIn('ubuntu22.04-rocm7.2.3-py312-torch2.12.0-', tag)
 
     def test_old_gpu_tag(self):
         cpu, gpu = self.build('old')

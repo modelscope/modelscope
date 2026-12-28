@@ -15,7 +15,6 @@ RUN apt-get update && \
 {extra_content}
 
 COPY {meta_file} /tmp/install.sh
-{swift_helper}
 
 ARG INSTALL_MS_DEPS={install_ms_deps}
 
@@ -61,17 +60,27 @@ fi
 ARG CUR_TIME={cur_time}
 RUN echo $CUR_TIME
 
+# Resolve SWIFT's eval extra separately: it still pulls datasets 4 and
+# NumPy 1. Restore the SDK extras and image NumPy range from the SDK checkout.
 ARG PIP_EXTRA_INDEX_URL=https://pypi.org/simple
 RUN export PIP_EXTRA_INDEX_URL="${PIP_EXTRA_INDEX_URL}" && \
     bash /tmp/install.sh {version_args} && \
     pip install --no-cache-dir -U funasr scikit-learn && \
     pip install --no-cache-dir -U qwen_vl_utils qwen_omni_utils librosa timm transformers accelerate peft trl safetensors && \
     cd /tmp && GIT_LFS_SKIP_SMUDGE=1 git clone -b {swift_branch}  --single-branch https://github.com/modelscope/ms-swift.git && \
-    cd ms-swift && {swift_install} && \
+    cd ms-swift && \
+    if [ "$INSTALL_MS_DEPS" = "True" ]; then \
+        pip install --no-cache-dir '.[eval]' && \
+        python -c 'from importlib.metadata import version; print("ms-swift==" + version("ms-swift"))' >> "$PIP_CONSTRAINT"; \
+    else \
+        pip install .[llm] && pip install .[eval] && pip install evalscope -U --no-dependencies && \
+        pip install --no-cache-dir "numpy>=2.0" --force-reinstall --no-deps && \
+        pip install ms-agent -U --no-dependencies; \
+    fi && \
     cd / && rm -fr /tmp/ms-swift && pip cache purge && \
     cd /tmp && GIT_LFS_SKIP_SMUDGE=1 git clone -b  {modelscope_branch}  --single-branch https://github.com/modelscope/modelscope.git && \
     pip install --no-cache-dir 'modelscope-hub>=0.4.3' -i https://pypi.org/simple && \
-    cd modelscope && pip install . -f https://modelscope.oss-cn-beijing.aliyuncs.com/releases/repo.html && \
+    cd modelscope && pip install {sdk_packages} -f https://modelscope.oss-cn-beijing.aliyuncs.com/releases/repo.html && \
     cd / && rm -fr /tmp/modelscope && pip cache purge && \
     if [ "$IMAGE_TYPE" = "cpu" ]; then \
         bash /tmp/install.sh {version_args}; \
@@ -110,7 +119,26 @@ else \
     pip install "transformers<5.0" "tokenizers<0.22" "trl<0.23" "diffusers<0.35" --no-dependencies; \
 fi
 
-{agent_install}
+# Only stable CPU/GPU get the pinned TUI. Recheck the SDK and serving
+# dependencies together after the training packages have been installed.
+ARG MS_AGENT_VERSION={ms_agent_version}
+RUN if [ "$INSTALL_MS_DEPS" = "True" ]; then \
+    sdk_version=$(python -c 'from importlib.metadata import version; print(version("modelscope"))') && \
+    python -m pip install --no-cache-dir "ms-agent==$MS_AGENT_VERSION" "modelscope[framework,datasets]==$sdk_version" \
+        'mcp==2.1.1' '{numpy}' {serving_packages} && \
+    python -c "import mcp; from ms_agent.tui.app import TuiApp; from ms_agent.agent.llm_agent import LLMAgent; \
+        from modelscope.msdatasets import MsDataset; from importlib.metadata import version; \
+        assert MsDataset.load(['ok'], target='text')[0]['text'] == 'ok'; \
+        print({p: version(p) for p in ('modelscope', 'modelscope-hub', 'datasets', 'ms-swift', 'ms-agent', 'mcp')})" && \
+    ms-agent tui --help >/dev/null && \
+    if [ "$IMAGE_TYPE" = "cpu" ]; then \
+        python -c "import glob, os, torch; from importlib.metadata import distributions; \
+            assert not (torch.version.cuda or os.getenv('CUDA_VERSION') or glob.glob('/usr/local/cuda*')), 'Unexpected CUDA in CPU image'; \
+            assert not any((d.name or '').lower().startswith('nvidia-') for d in distributions()), 'Unexpected NVIDIA packages in CPU image'"; \
+    else \
+        python -c 'import vllm'; \
+    fi; \
+fi
 
 ENV NVM_DIR=/root/.nvm
 RUN curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash && \

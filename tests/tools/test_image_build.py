@@ -103,37 +103,34 @@ class ImageBuildTest(unittest.TestCase):
         self.assertTrue(gpu_file.startswith('FROM nvidia/cuda:'))
         self.assertIn('gradio>=6,<7', gpu_file)
         self.assertIn('setuptools>=80,<81', gpu_file)
-        self.assertLess(
-            cpu_file.index('RUN bash /tmp/install_ms_agent.sh'),
-            cpu_file.index('RUN python /tmp/check_cpu_image.py'))
-        self.assertNotIn('check_cpu_image.py', gpu_file)
-        for kind, content in zip(('cpu', 'gpu'), stable.values()):
-            self.assertIn(f"install_ms_agent.sh {kind} '1.7.2'", content)
-            self.assertNotIn('pip install ms-agent', content)
+        self.assertIn('Unexpected CUDA in CPU image', cpu_file)
+        for content in (cpu_file, gpu_file):
+            self.assertIn('ARG MS_AGENT_VERSION=1.7.2', content)
             self.assertNotIn('ms-agent[webui]', content)
+            self.assertNotIn('uv pip install', content)
 
-    def test_stable_swift_uses_the_sdk_and_image_constraints(self):
+    def test_stable_resolves_swift_before_sdk_and_agent(self):
         cpu, gpu = self.build('stable', '--swift_branch', 'v4.6.2',
                               '--ms_agent_version', '1.7.2').values()
-        install = ('bash /tmp/install_stable_swift.sh '
-                   '/var/modelscope/framework.txt ')
-        self.assertIn(install + '"numpy>=2.0" &&', cpu)
-        self.assertIn(install + '"numpy>=2.0,<2.4" &&', gpu)
-        for content in (cpu, gpu):
-            self.assertIn('git clone -b v4.6.2 ', content)
-            self.assertIn('COPY docker/scripts/install_stable_swift.sh',
-                          content)
-            self.assertNotIn('pip install .[eval]', content)
-            self.assertLess(
-                content.index(install),
-                content.index('RUN bash /tmp/install_ms_agent.sh'))
+        for doc, numpy in [(cpu, 'numpy>=2.0'), (gpu, 'numpy>=2.0,<2.4')]:
+            self.assertIn('git clone -b v4.6.2 ', doc)
+            swift = doc.index("pip install --no-cache-dir '.[eval]'")
+            sdk = doc.index(f"pip install '.[framework,datasets]' '{numpy}'")
+            agent = doc.index('"ms-agent==$MS_AGENT_VERSION"')
+            self.assertLess(swift, sdk)
+            self.assertLess(sdk, agent)
+            self.assertLess(agent, doc.index('ms-agent tui --help'))
+            self.assertIn('modelscope[framework,datasets]==$sdk_version', doc)
+            self.assertIn('mcp==2.1.1', doc)
+        self.assertNotIn('vllm==', cpu)
+        self.assertIn('vllm==0.27.1', gpu)
 
     def test_stable_uses_the_selected_versions(self):
         images = self.build('stable', '--swift_branch', 'release/4.6',
                             '--ms_agent_version', '1.8.0rc1')
         for content in images.values():
             self.assertIn('git clone -b release/4.6 ', content)
-            self.assertIn("'1.8.0rc1'", content)
+            self.assertIn('ARG MS_AGENT_VERSION=1.8.0rc1', content)
             self.assertNotIn('--mount=type=bind', content)
 
     def test_stable_requires_an_exact_agent_version(self):
@@ -147,17 +144,17 @@ class ImageBuildTest(unittest.TestCase):
     def test_agent_upgrade_is_stable_only(self):
         for content in self.build('old').values():
             self.assertNotIn('ms-agent', content)
-            self.assertNotIn('install_ms_agent.sh', content)
+            self.assertNotIn('MS_AGENT_VERSION', content)
         latest, = self.build('latest').values()
         self.assertIn('pip install .[eval]', latest)
-        self.assertNotIn('install_stable_swift.sh', latest)
-        self.assertNotIn('check_cpu_image.py', latest)
+        self.assertIn('ARG INSTALL_MS_DEPS=False', latest)
+        self.assertIn('ARG MS_AGENT_VERSION=\n', latest)
+        self.assertNotIn('.[framework,datasets]', latest)
         upstream = 'pip install ms-agent -U --no-dependencies'
         self.assertEqual(latest.count(upstream), 1)
         self.assertLess(
             latest.index(upstream), latest.index('rm -fr /tmp/ms-swift'))
         self.assertIn('gradio<5.33', latest)
-        self.assertNotIn('install_ms_agent.sh', latest)
         for target in ('base', 'base_cpu', 'old', 'amd', 'latest', 'ascend'):
             with self.subTest(target=target), redirect_stderr(io.StringIO()), \
                     self.assertRaises(SystemExit):

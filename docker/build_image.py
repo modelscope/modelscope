@@ -322,41 +322,23 @@ class BaseGPUImageBuilder(Builder):
 
 
 def configure_ubuntu_packages(content: str, args: Any, target: str) -> str:
-    """Keep the stable image's serving constraints out of latest."""
-    if target == 'latest':
-        # Keep the original latest commands in the SWIFT layer.
-        swift_helper = ''
-        swift_install = (
-            'pip install .[llm] && pip install .[eval] && '
-            'pip install evalscope -U --no-dependencies && '
-            'pip install --no-cache-dir "numpy>=2.0" --force-reinstall --no-deps && '
-            'pip install ms-agent -U --no-dependencies')
-        install = ''
-    else:
-        swift_helper = ('COPY docker/scripts/install_stable_swift.sh '
-                        '/tmp/install_stable_swift.sh')
-        swift_install = ('bash /tmp/install_stable_swift.sh '
-                         '/var/modelscope/framework.txt "{numpy}"')
-        install = (
-            'COPY docker/scripts/install_ms_agent.sh /tmp/install_ms_agent.sh\n'
-            f"RUN bash /tmp/install_ms_agent.sh {target} '{args.ms_agent_version}' "
-            f"'{args.torch_version}' '{args.vllm_version}'")
-        if target == 'cpu':
-            install += ('\nCOPY docker/scripts/check_cpu_image.py /tmp/\n'
-                        'RUN python /tmp/check_cpu_image.py')
-
+    """Render the stable SDK and serving requirements without changing latest."""
     # vLLM 0.27.1 needs Starlette >=1.0.1 and setuptools <81. Its pinned
     # mistral-common requires NumPy <2.4 on the stable Python 3.12 image.
     gpu = target == 'gpu'
-    content = content.replace('{swift_helper}', swift_helper)
-    content = content.replace('{swift_install}', swift_install)
-    content = content.replace('{agent_install}', install)
-    content = content.replace('{gradio}',
-                              'gradio>=6,<7' if gpu else 'gradio<5.33')
-    content = content.replace(
-        '{setuptools}', 'setuptools>=80,<81' if gpu else 'setuptools>=80')
-    return content.replace('{numpy}',
-                           'numpy>=2.0,<2.4' if gpu else 'numpy>=2.0')
+    numpy = 'numpy>=2.0,<2.4' if gpu else 'numpy>=2.0'
+    gradio = 'gradio>=6,<7' if gpu else 'gradio<5.33'
+    setuptools = 'setuptools>=80,<81' if gpu else 'setuptools>=80'
+    sdk = '.' if target == 'latest' else f"'.[framework,datasets]' '{numpy}'"
+    serving = (f"'vllm=={args.vllm_version}' '{gradio}' '{setuptools}'"
+               if gpu else '')
+    content = content.replace('{sdk_packages}', sdk)
+    content = content.replace('{serving_packages}', serving)
+    content = content.replace('{ms_agent_version}', args.ms_agent_version
+                              or '')
+    content = content.replace('{gradio}', gradio)
+    content = content.replace('{setuptools}', setuptools)
+    return content.replace('{numpy}', numpy)
 
 
 class StableCPUImageBuilder(Builder):

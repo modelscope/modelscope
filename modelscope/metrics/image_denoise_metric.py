@@ -35,10 +35,22 @@ class ImageDenoiseMetric(Metric):
         self.labels.append(ground_truths)
 
     def evaluate(self):
+
+        def as_batch(images):
+            if torch.is_tensor(images) and images.ndim == 3:
+                return (images, )
+            return images
+
         psnr_list, ssim_list = [], []
-        for (pred, label) in zip(self.preds, self.labels):
-            psnr_list.append(calculate_psnr(label[0], pred[0], crop_border=0))
-            ssim_list.append(calculate_ssim(label[0], pred[0], crop_border=0))
+        for preds, labels in zip(self.preds, self.labels):
+            preds, labels = as_batch(preds), as_batch(labels)
+            if len(preds) != len(labels):
+                raise ValueError(
+                    'Expected equal numbers of predictions and targets, '
+                    f'got {len(preds)} and {len(labels)}.')
+            for pred, label in zip(preds, labels):
+                psnr_list.append(calculate_psnr(label, pred, crop_border=0))
+                ssim_list.append(calculate_ssim(label, pred, crop_border=0))
         return {
             MetricKeys.PSNR: np.mean(psnr_list),
             MetricKeys.SSIM: np.mean(ssim_list)

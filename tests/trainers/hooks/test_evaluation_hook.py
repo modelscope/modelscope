@@ -112,6 +112,46 @@ class EvaluationHookTest(unittest.TestCase):
         trainer.train()
         self.assertDictEqual(trainer.metric_values, {'accuracy': 0.5})
 
+    def test_early_stop_after_step_evaluation(self):
+        dataloader = dict(batch_size_per_gpu=2, workers_per_gpu=0)
+        cfg = dict(
+            task='image_classification',
+            train=dict(
+                work_dir=self.tmp_dir,
+                dataloader=dataloader,
+                optimizer=dict(type='SGD', lr=0.01),
+                lr_scheduler=dict(type='StepLR', step_size=2),
+                hooks=[
+                    dict(type='EvaluationHook', by_epoch=False, interval=2),
+                    dict(
+                        type='EarlyStopHook',
+                        metric_key=MetricKeys.ACCURACY,
+                        by_epoch=False,
+                        interval=2,
+                        patience=1)
+                ]),
+            evaluation=dict(dataloader=dataloader, metrics=['DummyMetric']))
+        config_path = os.path.join(self.tmp_dir, ModelFile.CONFIGURATION)
+        with open(config_path, 'w') as f:
+            json.dump(cfg, f)
+
+        trainer = build_trainer(
+            Trainers.default,
+            dict(
+                cfg_file=config_path,
+                model=DummyModel(),
+                train_dataset=dummy_dataset,
+                eval_dataset=dummy_dataset,
+                max_epochs=2,
+                val_iters_per_epoch=1,
+                device='cpu'))
+        trainer.train()
+
+        # Accuracy stays at 0.5. The second evaluation should stop training
+        # at step 4, partway through the first 10-step epoch.
+        self.assertEqual(trainer.iter, 4)
+        self.assertEqual(trainer.epoch, 1)
+
 
 if __name__ == '__main__':
     unittest.main()

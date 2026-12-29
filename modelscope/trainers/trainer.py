@@ -1241,7 +1241,7 @@ class EpochBasedTrainer(BaseTrainer):
                 self._iter += 1
                 self._mode = ModeKeys.TRAIN
 
-                if i + 1 >= self.iters_per_epoch:
+                if self._stop_training or i + 1 >= self.iters_per_epoch:
                     break
 
             self.invoke_hook(TrainerStages.after_train_epoch)

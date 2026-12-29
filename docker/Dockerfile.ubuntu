@@ -133,7 +133,7 @@ RUN if [ "$INSTALL_MS_DEPS" = "True" ]; then \
         print({p: version(p) for p in ('modelscope', 'modelscope-hub', 'datasets', 'ms-swift', 'ms-agent', 'mcp')})" && \
     ms-agent tui --help >/dev/null && \
     if [ "$IMAGE_TYPE" = "cpu" ]; then \
-        python -c "import glob, os, torch; from importlib.metadata import distributions; \
+        python -c "import glob, numba, os, torch; from importlib.metadata import distributions; \
             assert not (torch.version.cuda or os.getenv('CUDA_VERSION') or glob.glob('/usr/local/cuda*')), 'Unexpected CUDA in CPU image'; \
             assert not any((d.name or '').lower().startswith('nvidia-') for d in distributions()), 'Unexpected NVIDIA packages in CPU image'"; \
     else \

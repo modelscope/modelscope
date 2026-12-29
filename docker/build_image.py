@@ -323,10 +323,13 @@ class BaseGPUImageBuilder(Builder):
 
 def configure_ubuntu_packages(content: str, args: Any, target: str) -> str:
     """Render the stable SDK and serving requirements without changing latest."""
-    # vLLM 0.27.1 needs Starlette >=1.0.1 and setuptools <81. Its pinned
-    # mistral-common requires NumPy <2.4 on the stable Python 3.12 image.
     gpu = target == 'gpu'
-    numpy = 'numpy>=2.0,<2.4' if gpu else 'numpy>=2.0'
+    numpy = {
+        'cpu': 'numpy>=2.0,<2.6',  # Numba 0.68.1 rejects NumPy 2.6 at import.
+        'gpu': 'numpy>=2.0,<2.4',  # Required by vLLM's pinned mistral-common.
+        'latest': 'numpy>=2.0',
+    }[target]
+    # vLLM 0.27.1 needs Starlette >=1.0.1 and setuptools <81.
     gradio = 'gradio>=6,<7' if gpu else 'gradio<5.33'
     setuptools = 'setuptools>=80,<81' if gpu else 'setuptools>=80'
     sdk = '.' if target == 'latest' else f"'.[framework,datasets]' '{numpy}'"

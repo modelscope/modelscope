@@ -14,6 +14,27 @@ class TestTokenClsMetrics(unittest.TestCase):
 
     @unittest.skipUnless(
         exists('seqeval'), 'Skip because seqeval is not installed.')
+    def test_variable_length_batches(self):
+        label2id = {'B-city': 0, 'I-city': 1, 'O': 2}
+        metric = TokenClassificationMetric(label2id=label2id)
+        other = TokenClassificationMetric(label2id=label2id)
+        # One correctly predicted city, then a missed two-token city.
+        short = {'logits': np.eye(3)[[2, 0, 2]][None, ...]}
+        long = {'logits': np.eye(3)[[2, 2, 2, 2, 2]][None, ...]}
+        short_labels = {'labels': np.array([[-100, 0, -100]])}
+        long_labels = {'labels': np.array([[-100, 0, 1, 2, -100]])}
+        metric.add(short, short_labels)
+        other.add(long, long_labels)
+        metric.merge(other)
+
+        result = metric.evaluate()
+        self.assertAlmostEqual(result['precision'], 1.0)
+        self.assertAlmostEqual(result['recall'], 0.5)
+        self.assertAlmostEqual(result['f1'], 2 / 3)
+        self.assertAlmostEqual(result['accuracy'], 0.5)
+
+    @unittest.skipUnless(
+        exists('seqeval'), 'Skip because seqeval is not installed.')
     def test_value(self):
         metric = TokenClassificationMetric()
 

@@ -10,7 +10,7 @@
     We adopt the google style docstring format as the standard, please refer to the following documents.
     1. Google Python style guide docstring [link](http://google.github.io/styleguide/pyguide.html#381-docstrings)
     2. Google docstring example [link](https://sphinxcontrib-napoleon.readthedocs.io/en/latest/example_google.html)
-    3. sample：torch.nn.modules.conv [link](https://pytorch.org/docs/stable/_modules/torch/nn/modules/conv.html#Conv1d)
+    3. sample：torch.nn.modules.conv [link](https://pytorch.org/docs/stable/generated/torch.nn.Conv1d.html)
     4. load function as an example：
 
     ```python

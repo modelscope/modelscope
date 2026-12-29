@@ -874,13 +874,17 @@ class AmdImageBuilder(Builder):
         """Read versions with docker run --entrypoint (no GPU required)."""
         # Keep this script compact: it runs inside the base image via python -c.
         script = (
-            'import json,os,pathlib,subprocess,sys\n'
+            'import json,os,pathlib,platform,subprocess,sys\n'
             'info={"python":"%d.%d.%d"%sys.version_info[:3]}\n'
+            # The OCI image version can refer to vLLM instead of Ubuntu.
+            'try:\n'
+            ' distro=platform.freedesktop_os_release()\n'
+            ' if distro.get("ID")=="ubuntu": info["ubuntu"]=distro.get("VERSION_ID")\n'
+            'except (AttributeError,OSError):\n'
+            ' pass\n'
             'try:\n'
             ' import torch\n'
             ' info["torch"]=torch.__version__\n'
-            ' hip=getattr(torch.version,"hip",None)\n'
-            ' if hip: info["torch_hip"]=hip\n'
             'except Exception as e:\n'
             ' info["torch_error"]=str(e)\n'
             'for p in ("/opt/rocm/.info/version","/opt/rocm/.info/version-dev"):\n'
@@ -888,7 +892,7 @@ class AmdImageBuilder(Builder):
             ' if f.is_file():\n'
             '  info["rocm_file"]=f.read_text().strip().splitlines()[0]\n'
             '  break\n'
-            'for k in ("ROCM_VERSION","HIP_VERSION","TORCH_VERSION"):\n'
+            'for k in ("ROCM_VERSION","ROCM_SDK_VERSION","TORCH_VERSION"):\n'
             ' if os.environ.get(k): info[k.lower()]=os.environ[k]\n'
             'def _dpkg_ver(*names):\n'
             ' for n in names:\n'
@@ -940,10 +944,8 @@ class AmdImageBuilder(Builder):
         text = result.stdout
         info = {}
         for key, pattern in (
-            ('rocm', r'ROCM_VERSION=([0-9]+(?:\.[0-9]+)*)'),
+            ('rocm', r'\bROCM_(?:SDK_)?VERSION=([0-9]+(?:\.[0-9]+)*)'),
             ('python', r'PYTHON_VERSION=([0-9]+(?:\.[0-9]+)*)'),
-            ('ubuntu',
-             r'org\.opencontainers\.image\.version=([0-9]+(?:\.[0-9]+)*)'),
         ):
             matches = re.findall(pattern, text)
             if matches:
@@ -994,10 +996,10 @@ class AmdImageBuilder(Builder):
         probed.update(copied)
         probed.update(entry)
 
+        # HIP is versioned separately from the ROCm SDK.
         rocm = (
-            probed.get('rocm_file') or probed.get('rocm_version')
-            or probed.get('rocm') or probed.get('torch_hip')
-            or probed.get('hip_version'))
+            probed.get('rocm_file') or probed.get('rocm_sdk_version')
+            or probed.get('rocm_version') or probed.get('rocm'))
         python_ver = probed.get('python')
         torch_ver = probed.get('torch') or probed.get('torch_version')
         ubuntu_ver = probed.get('ubuntu')
@@ -1066,18 +1068,18 @@ class AmdImageBuilder(Builder):
             print(f'AMD base image inspect warning: {result.stderr.strip()}')
 
         versions = self.probe_base_image_versions(base_image)
-        if not versions.get('rocm') or not versions.get(
-                'python') or not versions.get('torch'):
-            print('ERROR: failed to probe rocm/python/torch from base image')
+        if not all(
+                versions.get(k)
+                for k in ('ubuntu', 'rocm', 'python', 'torch')):
+            print(
+                'ERROR: failed to probe ubuntu/rocm/python/torch from base image'
+            )
             return 1
         self.args.amd_rocm_version = versions['rocm']
         self.args.amd_torch_version = versions['torch']
         self.args.amd_python_tag = self._python_tag_from_version(
             versions['python'])
-        if versions.get('ubuntu'):
-            self.args.amd_ubuntu_version = versions['ubuntu']
-        else:
-            self.args.amd_ubuntu_version = self.args.ubuntu_version
+        self.args.amd_ubuntu_version = versions['ubuntu']
         print(f'AMD output image tag will be: {self.image()}')
         print('=' * 60)
         return 0

@@ -40,6 +40,13 @@ class FileIOTest(unittest.TestCase):
     def test_yaml(self):
         self.test_format('yaml')
 
+    def test_dump_without_file(self):
+        obj = {'model': {'name': 'resnet', 'layers': [1, 2]}}
+        for fmt in ('json', 'yaml', 'yml'):
+            with self.subTest(file_format=fmt):
+                result = dump(obj, file_format=fmt, indent=4)
+                self.assertEqual(result, dumps(obj, fmt, indent=4))
+
 
 if __name__ == '__main__':
     unittest.main()

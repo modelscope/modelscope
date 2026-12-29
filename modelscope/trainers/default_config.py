@@ -1,5 +1,6 @@
 # Copyright (c) Alibaba, Inc. and its affiliates.
 
+from copy import deepcopy
 from typing import Dict, List, Optional, Tuple
 
 from modelscope.utils.config import Config
@@ -32,7 +33,9 @@ def merge_cfg(cfg: Config):
     Aegs:
         cfg: The input cfg to be merged into.
     """
-    cfg.merge_from_dict(DEFAULT_HOOKS_CONFIG, force=False)
+    # A missing train.hooks is assigned by reference and can be edited by
+    # the trainer's cfg_modify_fn before update_cfg runs.
+    cfg.merge_from_dict(deepcopy(DEFAULT_HOOKS_CONFIG), force=False)
 
 
 def merge_hooks(cfg: Config) -> List[Dict]:
@@ -48,15 +51,16 @@ def update_cfg(cfg: Config) -> Config:
     if 'hooks' not in cfg.train:
         return cfg
     key_chain_map = {}
+    remaining_hooks = []
     for hook in cfg.train.hooks:
         if not hook:
             continue
         key, value = _hook_split(hook)
         if key not in _HOOK_KEY_CHAIN_MAP:
+            remaining_hooks.append(hook)
             continue
         key_chain_map[_HOOK_KEY_CHAIN_MAP[key]] = value
-        hook.clear()
-    cfg.train.hooks = list(filter(bool, cfg.train.hooks))
+    cfg.train.hooks = remaining_hooks
     cfg.merge_from_dict(key_chain_map, force=False)
     return cfg
 

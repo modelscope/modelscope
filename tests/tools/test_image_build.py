@@ -117,7 +117,8 @@ class ImageBuildTest(unittest.TestCase):
                               '--ms_agent_version', '1.7.2').values()
         for doc, numpy in [(cpu, 'numpy>=2.0'), (gpu, 'numpy>=2.0,<2.4')]:
             self.assertIn('git clone -b v4.6.2 ', doc)
-            swift = doc.index("pip install --no-cache-dir '.[eval]'")
+            swift = doc.index("pip install --no-cache-dir '.[eval]' "
+                              "'numpy<2' 'ms-vlmeval!=0.0.20'")
             sdk = doc.index(f"pip install '.[framework,datasets]' '{numpy}'")
             agent = doc.index('"ms-agent==$MS_AGENT_VERSION"')
             self.assertLess(swift, sdk)

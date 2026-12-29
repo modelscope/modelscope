@@ -60,8 +60,9 @@ fi
 ARG CUR_TIME={cur_time}
 RUN echo $CUR_TIME
 
-# Resolve SWIFT's eval extra separately: it still pulls datasets 4 and
-# NumPy 1. Restore the SDK extras and image NumPy range from the SDK checkout.
+# Constrain only SWIFT's eval step to avoid pip backtracking into old pandas
+# builds. OpenCompass needs NumPy 1.x and ms-vlmeval 0.0.20 pins an ANTLR
+# version incompatible with EvalScope's math-verify. Restore NumPy 2 with the SDK.
 ARG PIP_EXTRA_INDEX_URL=https://pypi.org/simple
 RUN export PIP_EXTRA_INDEX_URL="${PIP_EXTRA_INDEX_URL}" && \
     bash /tmp/install.sh {version_args} && \
@@ -70,7 +71,7 @@ RUN export PIP_EXTRA_INDEX_URL="${PIP_EXTRA_INDEX_URL}" && \
     cd /tmp && GIT_LFS_SKIP_SMUDGE=1 git clone -b {swift_branch}  --single-branch https://github.com/modelscope/ms-swift.git && \
     cd ms-swift && \
     if [ "$INSTALL_MS_DEPS" = "True" ]; then \
-        pip install --no-cache-dir '.[eval]' && \
+        pip install --no-cache-dir '.[eval]' 'numpy<2' 'ms-vlmeval!=0.0.20' && \
         python -c 'from importlib.metadata import version; print("ms-swift==" + version("ms-swift"))' >> "$PIP_CONSTRAINT"; \
     else \
         pip install .[llm] && pip install .[eval] && pip install evalscope -U --no-dependencies && \

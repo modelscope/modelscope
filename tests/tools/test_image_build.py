@@ -115,7 +115,7 @@ class ImageBuildTest(unittest.TestCase):
     def test_stable_resolves_swift_before_sdk_and_agent(self):
         cpu, gpu = self.build('stable', '--swift_branch', 'v4.6.2',
                               '--ms_agent_version', '1.7.2').values()
-        for doc, numpy in [(cpu, 'numpy>=2.0'), (gpu, 'numpy>=2.0,<2.4')]:
+        for doc, numpy in [(cpu, 'numpy>=2.0,<2.6'), (gpu, 'numpy>=2.0,<2.4')]:
             self.assertIn('git clone -b v4.6.2 ', doc)
             swift = doc.index("pip install --no-cache-dir '.[eval]' "
                               "'numpy<2' 'ms-vlmeval!=0.0.20'")
@@ -125,7 +125,7 @@ class ImageBuildTest(unittest.TestCase):
             self.assertLess(sdk, agent)
             self.assertLess(agent, doc.index('ms-agent tui --help'))
             self.assertIn('modelscope[framework,datasets]==$sdk_version', doc)
-            self.assertIn('mcp==2.1.1', doc)
+            self.assertIn(f"'mcp==2.1.1' '{numpy}'", doc)
         self.assertNotIn('vllm==', cpu)
         self.assertIn('vllm==0.27.1', gpu)
 
@@ -159,6 +159,7 @@ class ImageBuildTest(unittest.TestCase):
         self.assertLess(
             latest.index(upstream), latest.index('rm -fr /tmp/ms-swift'))
         self.assertIn('gradio<5.33', latest)
+        self.assertNotIn('numpy>=2.0,<2.6', latest)
         for target in ('base', 'base_cpu', 'old', 'amd', 'latest', 'ascend'):
             with self.subTest(target=target), redirect_stderr(io.StringIO()), \
                     self.assertRaises(SystemExit):

@@ -387,22 +387,29 @@ def _get_file_hash_async(
 
     chunk_queue = queue.Queue(maxsize=2)  # Bounded to limit memory usage
     read_error = [None]  # Mutable container for thread error propagation
+    stopped = threading.Event()
+
+    def _put_chunk(chunk):
+        # A consumer that exits early must not leave the reader blocked on put.
+        while not stopped.is_set():
+            try:
+                chunk_queue.put(chunk, timeout=0.05)
+                return True
+            except queue.Full:
+                continue
+        return False
 
     def _producer():
         try:
             with open(file_path, 'rb') as f:
-                while True:
+                while not stopped.is_set():
                     chunk = f.read(buffer_size)
-                    if not chunk:
+                    if not chunk or not _put_chunk(chunk):
                         break
-                    chunk_queue.put(chunk)
         except Exception as e:
             read_error[0] = e
         finally:
-            chunk_queue.put(None)  # Sentinel to signal EOF
-
-    reader_thread = threading.Thread(target=_producer, daemon=True)
-    reader_thread.start()
+            _put_chunk(None)  # Sentinel to signal EOF
 
     file_hash = hashlib.sha256()
     bytes_hashed = 0
@@ -416,19 +423,37 @@ def _get_file_hash_async(
         unit_divisor=1024,
     )
 
-    while True:
-        chunk = chunk_queue.get()
-        if chunk is None:
-            break
-        file_hash.update(chunk)
-        bytes_hashed += len(chunk)
-        progress.update(len(chunk))
+    reader_thread = None
 
-    reader_thread.join()
-    progress.close()
+    def _cleanup():
+        stopped.set()
+        try:
+            if reader_thread is not None and reader_thread.ident is not None:
+                reader_thread.join()
+        finally:
+            progress.close()
 
-    if read_error[0] is not None:
-        raise read_error[0]
+    try:
+        reader_thread = threading.Thread(target=_producer, daemon=True)
+        reader_thread.start()
+        while True:
+            chunk = chunk_queue.get()
+            if chunk is None:
+                break
+            file_hash.update(chunk)
+            bytes_hashed += len(chunk)
+            progress.update(len(chunk))
+        if read_error[0] is not None:
+            raise read_error[0]
+    except BaseException:
+        try:
+            _cleanup()
+        except Exception:
+            logger.warning(
+                'Failed to clean up file hash reader', exc_info=True)
+        raise
+    else:
+        _cleanup()
 
     if bytes_hashed != declared_size:
         logger.warning(

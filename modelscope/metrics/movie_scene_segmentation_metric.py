@@ -45,7 +45,9 @@ class MovieSceneSegmentationMetric(Metric):
 
         precision = 100.0 * tp / (tp + fp + self.eps)
         recall = 100.0 * tp / (tp + fn + self.eps)
-        f1 = 2 * precision * recall / (precision + recall)
+        f1 = 0.0
+        if precision + recall > 0:
+            f1 = 2 * precision * recall / (precision + recall)
 
         return {
             MetricKeys.F1: f1,

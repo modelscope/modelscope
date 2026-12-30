@@ -76,13 +76,13 @@ class EarlyStopHook(Hook):
 
         should_stop = False
         current_score = metric_values[self.metric_key]
+        delta = -self.min_delta if self.rule == 'min' else self.min_delta
         if self.check_finite and not np.isfinite(current_score):
             should_stop = True
             self.logger.warning(
                 f'Metric {self.metric_key} = {current_score} is not finite. '
                 f'Previous best metric: {self.best_score:.4f}.')
-        elif self.rule_map[self.rule](current_score - self.min_delta,
-                                      self.best_score):
+        elif self.rule_map[self.rule](current_score - delta, self.best_score):
             self.best_score = current_score
             self.wait_count = 0
         else:

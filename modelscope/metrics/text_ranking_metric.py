@@ -34,8 +34,9 @@ class TextRankingMetric(Metric):
         self.qids.extend(inputs.pop('qid').detach().cpu().numpy())
 
         logits = outputs['logits'].squeeze(-1).detach().cpu().numpy()
-        logits = self._sigmoid(logits).tolist()
-        self.logits.extend(logits)
+        # MRR and NDCG only need the order. Sigmoid can turn distinct
+        # logits into ties or overflow for large positive scores.
+        self.logits.extend(logits.tolist())
 
     def evaluate(self):
         rank_result = {}
@@ -51,10 +52,6 @@ class TextRankingMetric(Metric):
             MetricKeys.MRR: self._compute_mrr(rank_result),
             MetricKeys.NDCG: self._compute_ndcg(rank_result)
         }
-
-    @staticmethod
-    def _sigmoid(logits):
-        return np.exp(logits) / (1 + np.exp(logits))
 
     def _compute_mrr(self, result):
         mrr = 0

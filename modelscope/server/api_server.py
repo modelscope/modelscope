@@ -1,5 +1,12 @@
 import argparse
 
+from modelscope.hub.utils.utils import strtobool
+
+
+def _str2bool(value: str) -> bool:
+    # An empty value has always disabled the flag, keep it that way.
+    return bool(value) and bool(strtobool(value))
+
 
 def add_server_args(parser: argparse.ArgumentParser):
     parser.add_argument(
@@ -11,7 +18,7 @@ def add_server_args(parser: argparse.ArgumentParser):
     parser.add_argument('--debug', default='debug', help='Set debug level.')
     parser.add_argument(
         '--external_engine_for_llm',
-        type=bool,
+        type=_str2bool,
         default=True,
         help='Use LLMPipeline first for llm models.')
 

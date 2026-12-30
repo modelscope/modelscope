@@ -6,7 +6,6 @@ http_get_model_file) are retained as they serve non-Hub use cases.
 """
 import copy
 import hashlib
-import io
 import os
 import tempfile
 import time
@@ -207,6 +206,15 @@ def http_get_model_file(
     # retry sleep 0.5s, 1s, 2s, 4s
     has_retry = False
     hash_sha256 = hashlib.sha256()
+    reported_length = 0
+
+    def report_progress(length):
+        nonlocal reported_length
+        if length > reported_length:
+            for callback in progress_callbacks:
+                callback.update(length - reported_length)
+            reported_length = length
+
     retry = Retry(
         total=API_FILE_DOWNLOAD_RETRY_TIMES,
         backoff_factor=1,
@@ -226,10 +234,8 @@ def http_get_model_file(
             if os.path.exists(temp_file_path):
                 # resuming from interrupted download is also considered as retry
                 has_retry = True
-                with open(temp_file_path, 'rb') as f:
-                    partial_length = f.seek(0, io.SEEK_END)
-                    for callback in progress_callbacks:
-                        callback.update(partial_length)
+                partial_length = os.path.getsize(temp_file_path)
+                report_progress(partial_length)
 
             # Check if download is complete
             if partial_length >= file_size:
@@ -245,12 +251,16 @@ def http_get_model_file(
                     cookies=cookies,
                     timeout=API_FILE_DOWNLOAD_TIMEOUT)
                 r.raise_for_status()
+                if partial_length and r.status_code == 200:
+                    # The server ignored Range and sent the whole file.
+                    f.seek(0)
+                    f.truncate()
                 for chunk in r.iter_content(
                         chunk_size=API_FILE_DOWNLOAD_CHUNK_SIZE):
                     if chunk:  # filter out keep-alive new chunks
-                        for callback in progress_callbacks:
-                            callback.update(len(chunk))
                         f.write(chunk)
+                        if progress_callbacks:
+                            report_progress(f.tell())
                         # hash would be discarded in retry case anyway
                         if not has_retry:
                             hash_sha256.update(chunk)

@@ -73,7 +73,7 @@ def dump(obj, file=None, file_format=None, **kwargs):
         >>> dump('hello world', 'oss://path/of/your/file')  # oss
 
     Returns:
-        bool: True for success, False otherwise.
+        The serialized data if no file is specified, otherwise None.
     """
     if isinstance(file, Path):
         file = str(file)
@@ -88,7 +88,7 @@ def dump(obj, file=None, file_format=None, **kwargs):
 
     handler = format_handlers[file_format]
     if file is None:
-        return handler.dump_to_str(obj, **kwargs)
+        return handler.dumps(obj, **kwargs)
     elif isinstance(file, str):
         if handler.text_mode:
             with StringIO() as f:

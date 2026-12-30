@@ -102,11 +102,11 @@ class PipelineCMD(CLICommand):
             self.args.configuration_path = self.args.configuration_path + '/'
 
         lines = []
-        with open(tpl_file_path) as tpl_file:
+        with open(tpl_file_path, encoding='utf-8') as tpl_file:
             tpl = Template(tpl_file.read())
             lines.append(tpl.substitute(**vars(self.args)))
 
-        with open(save_pkl_path, 'w') as save_file:
+        with open(save_pkl_path, 'w', encoding='utf-8') as save_file:
             save_file.writelines(lines)
 
         logger.info('>>> Configuration be saved in %s/%s' %

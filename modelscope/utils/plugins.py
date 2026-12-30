@@ -1220,8 +1220,8 @@ class PluginsManager(object):
         """
         local_plugins_info = self._get_plugins_from_file()
 
-        if type(package_names) is str:
-            package_names = list(package_names)
+        if isinstance(package_names, str):
+            package_names = [package_names]
 
         for item in package_names:
             if item in local_plugins_info:

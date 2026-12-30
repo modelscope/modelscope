@@ -33,15 +33,16 @@ class InbatchRecallMetric(Metric):
             text_features) == torch.Tensor
 
         with torch.no_grad():
-            logits_per_image = image_features @ text_features.t()
-            logits_per_text = logits_per_image.t()
-            batch_size = logits_per_image.shape[0]
-
-            ground_truth = torch.arange(batch_size).long()
-            ground_truth = ground_truth.to(image_features.device)
-
-            inbatch_t2i_hitcnt = (logits_per_text.argmax(-1) == ground_truth
-                                  ).sum().float().item()
+            batch_size = image_features.shape[0]
+            # Tile only the queries. Every text still competes against all
+            # images in the original order, including across block boundaries.
+            candidates = image_features.t()
+            best_images = torch.cat([(queries @ candidates).argmax(dim=1)
+                                     for queries in text_features.split(512)])
+            ground_truth = torch.arange(
+                batch_size, device=image_features.device)
+            inbatch_t2i_hitcnt = (
+                best_images == ground_truth).sum().float().item()
 
             self.inbatch_t2i_hitcnts.append(inbatch_t2i_hitcnt)
             self.batch_sizes.append(batch_size)

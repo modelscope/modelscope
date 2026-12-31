@@ -38,7 +38,10 @@ def _is_free_port(port: int) -> bool:
 def compile_model(model, **compile_options):
     # Compile the model with torch 2.0
     if hasattr(model, 'compile'):
-        model = model.compile(**compile_options)
+        # nn.Module.compile() mutates the module in place. Other models
+        # (including TorchModel) return a compiled wrapper instead.
+        compiled = model.compile(**compile_options)
+        return model if compiled is None else compiled
     elif version.parse(torch.__version__) >= version.parse('2.0.0.dev'):
         model = torch.compile(model, **compile_options)
     else:

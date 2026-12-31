@@ -56,27 +56,29 @@ def knap_sack(W, wt, val, n):
     :param int n: The number of the shots.
     :return: A list containing the indices of the selected shots.
     """
-    K = [[0 for _ in range(W + 1)] for _ in range(n + 1)]
-
-    # Build table K[][] in bottom up manner
-    for i in range(n + 1):
-        for w in range(W + 1):
-            if i == 0 or w == 0:
-                K[i][w] = 0
-            elif wt[i - 1] <= w:
-                K[i][w] = max(val[i - 1] + K[i - 1][w - wt[i - 1]],
-                              K[i - 1][w])
-            else:
-                K[i][w] = K[i - 1][w]
+    # Only the previous row of scores is needed. Keep one decision per
+    # shot and capacity to reconstruct the same selection on ties.
+    best = np.zeros(W + 1, dtype=np.float64)
+    take = np.zeros((n, W + 1), dtype=bool)
+    for i in range(n):
+        length = int(wt[i])
+        if length > W:
+            continue
+        start = max(1, length)
+        current = best[start:]
+        # Compute all candidates before updating best so that each shot
+        # can only be included once.
+        candidate = best[start - length:W + 1 - length] + val[i]
+        updated = np.where(current > candidate, current, candidate)
+        take[i, start:] = updated != current
+        current[:] = updated
 
     selected = []
-    w = W
-    for i in range(n, 0, -1):
-        if K[i][w] != K[i - 1][w]:
-            selected.insert(0, i - 1)
-            w -= wt[i - 1]
-
-    return selected
+    for i in reversed(range(n)):
+        if take[i, W]:
+            selected.append(i)
+            W -= int(wt[i])
+    return selected[::-1]
 
 
 def generate_summary(all_shot_bound, all_scores, all_nframes, all_positions):

@@ -1,13 +1,36 @@
 # Copyright (c) Alibaba, Inc. and its affiliates.
+import tempfile
 import unittest
+from pathlib import Path
 
 from modelscope import snapshot_download
 from modelscope.hub.cache_manager import scan_cache_dir
 from modelscope.hub.errors import CacheNotFound
+from modelscope.hub.utils.caching import ModelFileSystemCache
 from modelscope.utils.file_utils import get_modelscope_cache_dir
 from modelscope.utils.logger import get_logger
 
 logger = get_logger()
+
+
+class LegacyCacheRevisionTest(unittest.TestCase):
+
+    def test_scan_stored_revision(self):
+        for repo_type, version, expected in [
+            ('datasets', 'release/v2', 'release/v2'),
+            ('models', {'Revision': 'v1,fp16', 'CreatedAt': 123}, 'v1,fp16'),
+            ('models', None, 'master'),
+        ]:
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as root:
+                cache = ModelFileSystemCache(str(Path(root) / repo_type),
+                                             'owner', 'repo')
+                if version is not None:
+                    cache.save_model_version(version)
+                info = scan_cache_dir(root)
+                self.assertFalse(info.warnings)
+                repo, = info.repos
+                revision, = repo.revisions
+                self.assertEqual(revision.commit_hash, expected)
 
 
 class HubScanCacheTest(unittest.TestCase):

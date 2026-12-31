@@ -509,12 +509,11 @@ def _scan_cached_repo(repo_path: Path,
             ))
 
     # Create a single revision from cached files
-    revision_hash = 'master'  # Default revision name
-    if cached_model_revision:
-        # Extract revision hash from cached_model_revision if available
-        if 'Revision:' in cached_model_revision:
-            revision_hash = cached_model_revision.split('Revision:')[1].split(
-                ',')[0]
+    revision_hash = cached_model_revision or 'master'
+    # Legacy datasets store the raw revision; model snapshots add a timestamp.
+    if revision_hash.startswith('Revision:'):
+        revision_hash = revision_hash[len('Revision:'):].partition(
+            ',CreatedAt:')[0]
 
     # Calculate revision metadata
     if cached_files_info:

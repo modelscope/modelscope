@@ -1,6 +1,7 @@
 # Copyright (c) Alibaba, Inc. and its affiliates.
 
 import importlib
+from itertools import combinations
 from typing import Dict, List, Union
 
 from pandas import DataFrame
@@ -124,7 +125,7 @@ class TranslationEvaluationMetric(Metric):
         """
 
         self.lp += other.lp
-        self.segment_id += other.segment_ids
+        self.segment_id += other.segment_id
         self.raw_score += other.raw_score
         self.input_format += other.input_format
 
@@ -144,25 +145,20 @@ class TranslationEvaluationMetric(Metric):
         """
         concor = discor = 0
 
-        for segment_id in sorted(csv_data.segment_id.unique()):
-            group_csv_data = csv_data[csv_data.segment_id == segment_id]
+        for _, group in csv_data.groupby('segment_id'):
+            for left, right in combinations(group.to_dict('records'), 2):
+                gap = left['raw_score'] - right['raw_score']
+                if gap >= self.gap_threshold:
+                    better, worse = left, right
+                elif gap <= -self.gap_threshold:
+                    better, worse = right, left
+                else:
+                    continue
 
-            examples = group_csv_data.to_dict('records')
-
-            for i in range(0, len(examples)):
-                for j in range(i + 1, len(examples)):
-                    if self.raw_score[i] - self.raw_score[
-                            j] >= self.gap_threshold:
-                        if self.score[i] > self.score[j]:
-                            concor += 1
-                        elif self.score[i] < self.score[j]:
-                            discor += 1
-                    elif self.raw_score[i] - self.raw_score[
-                            j] <= -self.gap_threshold:
-                        if self.score[i] < self.score[j]:
-                            concor += 1
-                        elif self.score[i] > self.score[j]:
-                            discor += 1
+                if better['score'] > worse['score']:
+                    concor += 1
+                elif better['score'] < worse['score']:
+                    discor += 1
 
         if concor + discor == 0:
             logger.warning(

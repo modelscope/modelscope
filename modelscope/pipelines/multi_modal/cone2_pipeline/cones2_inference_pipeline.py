@@ -331,16 +331,16 @@ def register_attention_control(unet):
     unet.set_attn_processor(attn_procs)
 
 
-def _tokens_img_attention_weight(img_context_seperated,
+def _tokens_img_attention_weight(img_context_separated,
                                  tokenized_texts,
                                  ratio: int = 8,
                                  original_shape=False):
     token_lis = tokenized_texts['input_ids'][0].tolist()
-    w, h = img_context_seperated[0][1].shape
+    w, h = img_context_separated[0][1].shape
 
     w_r, h_r = round(w / ratio), round(h / ratio)
     ret_tensor = torch.zeros((w_r * h_r, len(token_lis)), dtype=torch.float32)
-    for v_as_tokens, img_where_color in img_context_seperated:
+    for v_as_tokens, img_where_color in img_context_separated:
 
         is_in = 0
 
@@ -364,7 +364,7 @@ def _tokens_img_attention_weight(img_context_seperated,
     return ret_tensor
 
 
-def _image_context_seperator(img, color_context: dict, _tokenizer, neg: float):
+def _image_context_separator(img, color_context: dict, _tokenizer, neg: float):
     ret_lists = []
     if img is not None:
         w, h = img.size
@@ -418,21 +418,21 @@ def _image_context_seperator(img, color_context: dict, _tokenizer, neg: float):
 def _extract_cross_attention(tokenizer, device, color_map_image, color_context,
                              text_input, neg):
     # Process color map image and context
-    seperated_word_contexts, width, height = _image_context_seperator(
+    separated_word_contexts, width, height = _image_context_separator(
         color_map_image, color_context, tokenizer, neg)
 
     # Compute cross-attention weights
     cross_attention_weight_1 = _tokens_img_attention_weight(
-        seperated_word_contexts, text_input, ratio=1,
+        separated_word_contexts, text_input, ratio=1,
         original_shape=True).to(device)
     cross_attention_weight_8 = _tokens_img_attention_weight(
-        seperated_word_contexts, text_input, ratio=8).to(device)
+        separated_word_contexts, text_input, ratio=8).to(device)
     cross_attention_weight_16 = _tokens_img_attention_weight(
-        seperated_word_contexts, text_input, ratio=16).to(device)
+        separated_word_contexts, text_input, ratio=16).to(device)
     cross_attention_weight_32 = _tokens_img_attention_weight(
-        seperated_word_contexts, text_input, ratio=32).to(device)
+        separated_word_contexts, text_input, ratio=32).to(device)
     cross_attention_weight_64 = _tokens_img_attention_weight(
-        seperated_word_contexts, text_input, ratio=64).to(device)
+        separated_word_contexts, text_input, ratio=64).to(device)
 
     hidden_states = {
         'CA_WEIGHT_ORIG': cross_attention_weight_1,  # 768 x 768

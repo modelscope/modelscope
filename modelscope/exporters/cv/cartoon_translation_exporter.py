@@ -15,7 +15,7 @@ if version.parse(tf.__version__) < version.parse('2'):
     pass
 else:
     logger.info(
-        f'TensorFlow version {_tf_version} found, TF2.x is not supported by CartoonTranslationExporter.'
+        f'TensorFlow version {tf.__version__} found, TF2.x is not supported by CartoonTranslationExporter.'
     )
 
 tf.logging.set_verbosity(tf.logging.INFO)

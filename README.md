@@ -309,3 +309,11 @@ This project is licensed under the [Apache License (Version 2.0)](https://github
   year = {2023}
 }
 ```
+
+
+## Usage Example
+
+`python
+# Quick example of how to use this project
+# See the documentation below for more details
+`

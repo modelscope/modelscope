@@ -24,6 +24,9 @@ def torch_nested_numpify(tensors):
         return {k: torch_nested_numpify(t) for k, t in tensors.items()}
     if isinstance(tensors, torch.Tensor):
         t = tensors.cpu()
+        # NumPy has no native bfloat16 dtype.
+        if t.dtype == torch.bfloat16:
+            t = t.float()
         return t.numpy()
     return tensors
 

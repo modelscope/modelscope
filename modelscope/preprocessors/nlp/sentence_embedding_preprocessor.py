@@ -48,7 +48,7 @@ class SentenceEmbeddingTransformersPreprocessor(Preprocessor):
                 'sequence_length', 128)
         kwargs.pop('sequence_length', None)
         model_type = None
-        self.max_length = max_length
+        self.max_length = kwargs['max_length']
         if model_dir is not None:
             model_type = get_model_type(model_dir)
         # we could add `boq/bod` token/prompt and `eoq/eod` token if they exist when tokenizing.
@@ -179,10 +179,9 @@ class SentenceEmbeddingTransformersPreprocessor(Preprocessor):
         for ids, mask in zip(encoding['input_ids'],
                              encoding['attention_mask']):
             if len(mask) < self.max_length:
-                ids.append(eos)
-                mask.append(1)
-            else:
-                last = min(sum(mask), self.max_length - 1)
-                ids[last] = eos
-                mask[last] = 1
+                ids.append(self.pad_id)
+                mask.append(0)
+            last = min(sum(mask), self.max_length - 1)
+            ids[last] = eos
+            mask[last] = 1
         return

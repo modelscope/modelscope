@@ -149,10 +149,29 @@ class TestAigcModelReadmeContent(unittest.TestCase):
             base_model_type='SD_XL',
         )
 
-        aigc_model.preupload_weights(
-            cookies={'m_session_id': 'ms-test'}, headers={})
+        aigc_model.preupload_weights(cookies={'m_session_id': 'ms-test'})
 
         self.assertEqual(put.call_args.kwargs['timeout'], (30, 3600))
+        self.assertEqual(put.call_args.kwargs['headers']['Cookie'],
+                         'm_session_id=ms-test')
+
+    @mock.patch('modelscope.hub.utils.aigc.requests.put')
+    def test_preupload_preserves_caller_headers(self, put):
+        put.return_value.json.return_value = {}
+        model = AigcModel(
+            model_path=self.tmp_file.name,
+            aigc_type='LoRA',
+            base_model_type='SD_XL',
+        )
+        headers = {'X-Test': '1'}
+        model.preupload_weights(
+            cookies={'m_session_id': 'ms-test'}, headers=headers)
+
+        self.assertEqual(headers, {'X-Test': '1'})
+        self.assertEqual(put.call_args.kwargs['headers'], {
+            'X-Test': '1',
+            'Cookie': 'm_session_id=ms-test'
+        })
 
     @mock.patch('modelscope.hub.utils.aigc.requests.put')
     def test_preupload_preserves_explicit_timeout(self, put):

@@ -64,6 +64,8 @@ test stage.
 
 File test_module.py
 ```python
+import unittest
+
 from modelscope.utils.test_utils import test_level
 
 class ImageCartoonTest(unittest.TestCase):

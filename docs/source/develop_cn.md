@@ -44,6 +44,8 @@ make test
 编写测试用例时，您应该为测试用例分配一个测试级别，如下所示。如果保持默认值，测试级别将为 0，在每个测试阶段都会运行。
 test_module.py 文件
 ```python
+import unittest
+
 from modelscope.utils.test_utils import test_level
 
 class ImageCartoonTest(unittest.TestCase):

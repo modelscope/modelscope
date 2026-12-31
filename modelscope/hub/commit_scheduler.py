@@ -325,9 +325,9 @@ class PartialFileIO(BytesIO):
             return
         try:
             self._file = self._file_path.open('rb')
-            self._size_limit = min(
-                self._size_limit or float('inf'),
-                os.fstat(self._file.fileno()).st_size)
+            file_size = os.fstat(self._file.fileno()).st_size
+            self._size_limit = file_size if self._size_limit is None else min(
+                self._size_limit, file_size)
         except OSError as e:
             logger.error(f'Failed to open file {self._file_path}: {e}')
             raise

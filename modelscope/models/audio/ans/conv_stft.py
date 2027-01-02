@@ -13,7 +13,8 @@ def init_kernels(win_len, win_inc, fft_len, win_type=None, invers=False):
         window = get_window(win_type, win_len, fftbins=True)**0.5
 
     N = fft_len
-    fourier_basis = np.fft.rfft(np.eye(N))[:win_len]
+    # Only the first win_len impulses contribute to the windowed basis.
+    fourier_basis = np.fft.rfft(np.eye(min(win_len, N), N))
     real_kernel = np.real(fourier_basis)
     imag_kernel = np.imag(fourier_basis)
     kernel = np.concatenate([real_kernel, imag_kernel], 1).T
